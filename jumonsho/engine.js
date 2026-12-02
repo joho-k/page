@@ -1076,3 +1076,19 @@ function makeFns(w) {
   };
 }
 
+// 呪文を最後まで実行したあとに、ステージのクリア条件を満たしたかを調べる。
+// 満たしていれば null、だめなら理由の文章を返す（王様への報告がまちがっていれば「嘘をつけ！」）
+function checkGoal(st, v, w) {
+  const g = st.goal;
+  if (g.target && !(w.r === v.target.r && w.c === v.target.c)) return '止まった場所が違う。いちばん高い塔の前で止まろう';
+  if (w.mon.size) return '魔物があと ' + w.mon.size + ' 体残っている。すべて倒そう';
+  if (g.reach && !w.atGoal()) return '呪文は最後まで実行されたけれど、光の門に着いていない';
+  if (g.output) {
+    const exp = g.output(v);
+    const rp = st.report;
+    if (!w.output.length) return rp ? rp.who + 'に' + rp.what + 'を報告していない！ 最後に 表示する() で報告しよう' : '表示する() で答えを表示しよう';
+    const got = w.output[w.output.length - 1];
+    if (got !== exp) return rp ? rp.who + 'に「' + got + '」と報告した。' + rp.who + '「嘘をつけ！ 正しくは「' + exp + '」じゃ！」' : '最後に表示されたのは「' + got + '」。このマップでは「' + exp + '」になるはず';
+  }
+  return null;
+}
