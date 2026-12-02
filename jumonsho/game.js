@@ -1463,3 +1463,121 @@ $('avBtn1').addEventListener('click', openAv);
 $('avBtn2').addEventListener('click', openAv);
 $('avModal').addEventListener('click', e => { if (e.target === $('avModal')) closeAv(); });
 
+// ---------- チュートリアル（コーチマーク） ----------
+// チュートリアル（コーチマーク）。ステージの coach の手順を1つずつ、場所を照らして吹き出しで説明する。
+// wait のある手順は、その操作（空欄をタップ・選ぶ・実行）を Coach.notify で受けるまで次へ進まない。
+// STORY_TAGS の見出しは物語の場面として、それ以外は「新しい呪文」として表示する
+const STORY_TAGS = GAME.storyTags;
+const Coach = {
+  on: false
+  ,i: 0
+  ,steps: []
+  // チュートリアルを始める（replay のとき＝ヒントから見直すときは、操作を待つ手順を飛ばす）。速さは 1 にする
+  ,start(st, replay) {
+    if (!st.coach) return;
+    this.steps = st.coach.filter(s => !replay || !s.wait);
+    this.on = true; this.i = 0;
+    S.speed = 1; renderButtons();
+    $('coach').hidden = false;
+    this.show();
+  }
+  ,end() { this.on = false; $('coach').hidden = true; }
+  ,next() { this.i++; if (this.i >= this.steps.length) this.end(); else this.show(); }
+  // 操作が行われたことを知らせてもらい、待っていた操作なら次の手順へ
+  ,notify(ev) { if (this.on && this.steps[this.i].wait === ev) this.next(); }
+  // 今の手順を表示する。照らす場所（spot）と吹き出し（bubble）の位置を決める
+  ,show() {
+    if (!this.on) return;
+    const s = this.steps[this.i], el = s.target ? document.querySelector(s.target) : null;
+    $('coachStep').textContent = 'チュートリアル ' + (this.i + 1) + ' / ' + this.steps.length;
+    const sk = $('coachSkill');
+    if (s.skill) { const story = STORY_TAGS.includes(s.skill); sk.hidden = false; sk.className = 'skill' + (story ? ' story' : ''); sk.textContent = story ? '― ' + s.skill + ' ―' : '★ 新しい呪文：' + s.skill; }
+    else sk.hidden = true;
+    $('coachText').textContent = s.text;
+    $('coachNext').hidden = !!s.wait;
+    $('coachNext').textContent = this.i === this.steps.length - 1 ? 'はじめる' : '次へ';
+    $('coachWait').innerHTML = s.wait ? '<span class="tri"></span>' + esc(s.waitText) : '';
+    const spot = $('spot'), bub = $('bubble'), vw = window.innerWidth, vh = window.innerHeight, pad = 5;
+    const sels = s.target ? [].concat(s.target) : [];
+    for (const sel of sels) { const e = document.querySelector(sel); if (e) revealInCode(e); }
+    // 要素の画面上の範囲。呪文書の中の要素は、呪文書の見えている範囲に切りそろえる
+    const rectOf = sel => {
+      const e = document.querySelector(sel); if (!e) return null;
+      const r = e.getBoundingClientRect(), cv = $('codeView');
+      if (!cv.contains(e)) return r;
+      const c = cv.getBoundingClientRect(); // 呪文書の見えている範囲に切りそろえる
+      const top = Math.max(r.top, c.top), bottom = Math.min(r.bottom, c.bottom), left = Math.max(r.left, c.left), right = Math.min(r.right, c.right);
+      return {
+        top
+        ,bottom
+        ,left
+        ,right
+        ,width: right - left
+        ,height: bottom - top
+      };
+    };
+    const rs = sels.map(rectOf).filter(Boolean);
+    let r = null;
+    if (rs.length) {
+      r = {
+        left: Math.min(...rs.map(x => x.left))
+        ,top: Math.min(...rs.map(x => x.top))
+        ,right: Math.max(...rs.map(x => x.right))
+        ,bottom: Math.max(...rs.map(x => x.bottom))
+      };
+      r.width = r.right - r.left; r.height = r.bottom - r.top;
+      spot.style.left = (r.left - pad) + 'px'; spot.style.top = (r.top - pad) + 'px';
+      spot.style.width = (r.width + pad * 2) + 'px'; spot.style.height = (r.height + pad * 2) + 'px';
+    } else {
+      spot.style.left = vw / 2 + 'px'; spot.style.top = vh / 2 + 'px'; spot.style.width = '0px'; spot.style.height = '0px';
+    }
+    const bw = bub.offsetWidth, bh = bub.offsetHeight;
+    let top, left;
+    if (!r) { top = (vh - bh) / 2; left = (vw - bw) / 2; }
+    else {
+      // 吹き出しは、照らしている場所と呪文書・解答群を隠さない位置に置く（なるべくマップの上）
+      const avoid = [
+        r
+      ];
+      if (s.wait || !sels.includes('#codePanel')) for (const id of [
+        '#codePanel'
+        ,'#choicePanel'
+        ,'#runBtn'
+      ]) { if (!sels.includes(id) || id === '#runBtn') { const x = rectOf(id); if (x && x.width) avoid.push(x); } }
+      const hits = (t, l) => avoid.some(a => l < a.right + 4 && l + bw > a.left - 4 && t < a.bottom + 4 && t + bh > a.top - 4);
+      const bp = rectOf('#boardPanel');
+      const cands = [];
+      if (bp) cands.push([
+        bp.top + 8
+        ,bp.left + (bp.width - bw) / 2
+      ], [
+        bp.bottom - bh - 8
+        ,bp.left + (bp.width - bw) / 2
+      ]);
+      cands.push([
+        r.bottom + pad + 10
+        ,r.left + r.width / 2 - bw / 2
+      ], [
+        r.top - pad - 10 - bh
+        ,r.left + r.width / 2 - bw / 2
+      ], [
+        8
+        ,(vw - bw) / 2
+      ], [
+        vh - bh - 8
+        ,(vw - bw) / 2
+      ]);
+      const fitV = ([t, l]) => [
+        Math.max(8, Math.min(vh - bh - 8, t))
+        ,Math.max(8, Math.min(vw - bw - 8, l))
+      ];
+      let best = cands.map(fitV).find(([t, l]) => !hits(t, l));
+      if (!best) { avoid.length = 1; best = cands.map(fitV).find(([t, l]) => !hits(t, l)) || fitV(cands[0]); }
+      [top, left] = best;
+    }
+    bub.style.top = top + 'px'; bub.style.left = left + 'px';
+    if (!s.wait) $('coachNext').focus();
+  }
+};
+$('coachNext').addEventListener('click', () => Coach.next());
+
