@@ -414,3 +414,192 @@ const monSprite = (hp, name) => { const n = name || (GAME.monsters.find(([min]) 
   ,PAL[n]
 ]; };
 
+// 盤面（canvas）。動かないもの（床・壁・崖・塔）は layer に一度だけ描いておき、
+// 毎フレーム、その上に門・魔物・勇者・演出を描き重ねる。
+//   T：1マスの大きさ（px）　pose：勇者の今の位置と向き（a は向きを 90 度単位で表した数）
+//   from・to・t0・dur：動きのアニメーション　〜T0：各演出が始まった時刻（-1 は演出なし）
+const Board = {
+  cv: $('board')
+  ,ctx: $('board').getContext('2d')
+  ,layer: document.createElement('canvas')
+  ,T: 32
+  ,dpr: 1
+  ,w: null
+  ,v: null
+  ,theme: THEMES.grass
+  ,pose: {
+    r: 0
+    ,c: 0
+    ,a: 0
+  }
+  ,from: null
+  ,to: null
+  ,t0: 0
+  ,dur: 1
+  ,bumpT0: -1
+  ,lungeT0: -1
+  ,failT0: -1
+  ,failTitle: ''
+  ,failDown: false
+  ,leaveT0: -1
+  ,leaveDir: 1
+  ,fallT0: -1
+  ,parts: []
+  ,flashes: new Map()
+  ,slashes: []
+  // 新しいマップを表示する（演出もすべて消す）
+  ,set(world, variant, theme) { this.w = world; this.v = variant; if (theme) this.theme = THEMES[theme]; this.layout(); this.snap(); this.parts = []; this.slashes = []; this.failT0 = -1; this.leaveT0 = -1; this.fallT0 = -1; $('failBanner').hidden = true; this.say(null); }
+  // 盤面の枠に入る、いちばん大きなマスの大きさを決める。高解像度の画面では dpr 倍で描いてくっきりさせる
+  ,layout() {
+    const w = this.w; if (!w) return;
+    const area = $('boardArea');
+    const W = Math.max(40, area.clientWidth - 8), H = Math.max(40, area.clientHeight - 8);
+    this.T = Math.max(6, Math.min(64, Math.floor(Math.min(W / w.cols, H / w.rows))));
+    this.dpr = Math.min(3, window.devicePixelRatio || 1);
+    const pw = w.cols * this.T, ph = w.rows * this.T;
+    for (const c of [
+      this.cv
+      ,this.layer
+    ]) { c.width = Math.round(pw * this.dpr); c.height = Math.round(ph * this.dpr); }
+    this.cv.style.width = pw + 'px'; this.cv.style.height = ph + 'px';
+    this.renderLayer();
+  }
+  // 動かないもの（床・壁・崖・空・塔・ラベル）を layer に描く
+  ,renderLayer() {
+    const w = this.w, T = this.T, p = T / 16, g = this.layer.getContext('2d'), th = this.theme;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.clearRect(0, 0, w.cols * T, w.rows * T);
+    for (let r = 0; r < w.rows; r++) for (let c = 0; c < w.cols; c++) {
+      const ch = w.cell(r, c), x = c * T, y = r * T, seed = (r * 7 + c * 13) % 5;
+      if (ch === '#') {
+        // 壁：章の配色に合わせて、レンガ・岩・木のどれかを描く
+        if (th.wall === 'brick') {
+          g.fillStyle = th.w1; g.fillRect(x, y, T, T);
+          for (let k = 0; k < 4; k++) {
+            const y0 = y + k * 4 * p;
+            g.fillStyle = th.w3; g.fillRect(x, y0, T, p);
+            const o = k % 2 ? 0 : 4 * p;
+            g.fillRect(x + o, y0, p, 4 * p); g.fillRect(x + o + 8 * p, y0, p, 4 * p);
+            g.fillStyle = th.w2; g.fillRect(x, y0 + p, T, p * 0.7);
+          }
+        } else if (th.wall === 'rock') {
+          g.fillStyle = th.w3; g.fillRect(x, y, T, T);
+          g.fillStyle = th.w1; g.fillRect(x + p, y + p, 14 * p, 14 * p);
+          g.fillStyle = th.w2; g.fillRect(x + (2 + seed) * p, y + 3 * p, 5 * p, 3 * p); g.fillRect(x + 8 * p, y + (8 + seed % 3) * p, 5 * p, 3 * p);
+          g.fillStyle = th.w3; g.fillRect(x + (4 + seed) * p, y + 10 * p, 2 * p, p);
+        } else {
+          g.fillStyle = th.ground; g.fillRect(x, y, T, T);
+          g.fillStyle = th.w3; g.fillRect(x + 7 * p, y + 11 * p, 2 * p, 4 * p);
+          g.fillStyle = th.w1; g.fillRect(x + 3 * p, y + 2 * p, 10 * p, 10 * p); g.fillRect(x + 2 * p, y + 4 * p, 12 * p, 6 * p);
+          g.fillStyle = th.w2; g.fillRect(x + 4 * p, y + 3 * p, 4 * p, 3 * p); g.fillRect(x + 3 * p, y + 5 * p, 2 * p, 2 * p);
+        }
+      } else if (ch === 'O') {
+        // 崖：内側に地面のふち、外側は底の見えない谷
+        const out = r === 0 ? [
+          0
+          ,-1
+        ] : r === w.rows - 1 ? [
+          0
+          ,1
+        ] : c === 0 ? [
+          -1
+          ,0
+        ] : [
+          1
+          ,0
+        ];
+        g.fillStyle = '#05030c'; g.fillRect(x, y, T, T);
+        const rim = (k, depth, col) => { g.fillStyle = col; for (let i = 0; i < 16; i++) { const d = (depth + ((i * 7 + r * 3 + c) % 3)) * p; if (out[0] === 1) g.fillRect(x, y + i * p, d, p + 0.3); else if (out[0] === -1) g.fillRect(x + T - d, y + i * p, d, p + 0.3); else if (out[1] === 1) g.fillRect(x + i * p, y, p + 0.3, d); else g.fillRect(x + i * p, y + T - d, p + 0.3, d); } };
+        rim(0, 6, '#2a1f2a'); rim(0, 3, th.floorA);
+        g.fillStyle = '#1a1424'; for (let i = 0; i < 3; i++) g.fillRect(x + ((i * 5 + r * 7 + c * 3) % 12 + 2) * p, y + ((i * 9 + r + c * 5) % 12 + 2) * p, p, p);
+      } else if (ch === '-') {
+        g.fillStyle = C.sky; g.fillRect(x, y, T, T);
+        if (seed === 0) { g.fillStyle = C.star; g.fillRect(x + ((r * 5 + c * 3) % 12 + 2) * p, y + ((r * 3 + c * 7) % 12 + 2) * p, p, p); }
+      } else {
+        // 床：市松模様に、小さな点を散らす
+        g.fillStyle = (r + c) % 2 ? th.floorA : th.floorB; g.fillRect(x, y, T, T);
+        g.fillStyle = th.dot; g.fillRect(x + (2 + seed * 2) * p, y + (3 + seed) * p, p, p); g.fillRect(x + 12 * p, y + (11 - seed) * p, p, p);
+
+      }
+    }
+    // 塔のステージ：配列 Takasa の高さの塔と、その値・添字を描く
+    if (this.v && this.v.towers) {
+      const arr = this.v.towers, bottom = 3 * T, unit = (bottom - T * 0.75) / 10;
+      g.textAlign = 'center'; g.textBaseline = 'bottom';
+      arr.forEach((h, i) => {
+        const cx = (1 + i) * T, bw = T * 0.62, bx = cx + (T - bw) / 2, bh = h * unit;
+        g.fillStyle = C.towerDk; g.fillRect(bx, bottom - bh, bw, bh);
+        g.fillStyle = C.tower; g.fillRect(bx, bottom - bh, bw - p * 2, bh);
+        g.fillStyle = C.towerDk;
+        for (let k = 1; k < h; k++) g.fillRect(bx, bottom - k * unit, bw, Math.max(1, p * 0.6));
+        g.fillStyle = C.gold; g.font = Math.round(T * 0.5) + 'px DotGothic16, monospace';
+        g.fillText(String(h), cx + T / 2, bottom - bh - 2);
+        g.fillStyle = C.ink; g.font = Math.round(T * 0.34) + 'px DotGothic16, monospace';
+        g.textBaseline = 'middle'; g.fillText('[' + i + ']', cx + T / 2, 4.5 * T); g.textBaseline = 'bottom';
+      });
+    }
+    // 配列のステージ：マスの上に添字のラベル（[0] や HP[1]）を描く
+    if (this.v && this.v.labels) {
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = Math.round(T * 0.3) + 'px DotGothic16, monospace';
+      for (const lb of this.v.labels) {
+        const tw = g.measureText(lb.text).width + T * 0.16;
+        g.fillStyle = 'rgba(15,12,34,.75)'; g.fillRect(lb.c * T + T / 2 - tw / 2, 2.3 * T, tw, T * 0.4);
+        g.fillStyle = C.ink; g.fillText(lb.text, lb.c * T + T / 2, 2.5 * T);
+      }
+    }
+  }
+  // アニメーションを打ち切り、勇者を今の位置にぴたりと置く
+  ,snap() { const w = this.w; this.pose = {
+    r: w.r
+    ,c: w.c
+    ,a: w.d
+  }; this.to = null; }
+  ,vd() { return Sfx.latency() * 1000 + (S.prog.av || 0); } // 音の遅れぶん、画面の動きも遅らせてそろえる
+  // 今の位置から、World の新しい位置・向きへ dur ミリ秒かけて動かす。向きはなるべく近い回り方で回す
+  ,animateTo(dur) {
+    const now = performance.now(), cur = this.current(now - this.vd()), w = this.w;
+    const base = Math.round(cur.a);
+    let tgtA = base + (((w.d - base) % 4 + 4) % 4); if (tgtA - base === 3) tgtA = base - 1;
+    this.from = cur; this.to = {
+      r: w.r
+      ,c: w.c
+      ,a: tgtA
+    }; this.t0 = now; this.dur = Math.max(1, dur);
+  }
+  // 時刻 now での勇者の位置と向き（動きの始めと終わりをゆっくりにする）
+  ,current(now) {
+    if (!this.to) return this.pose;
+    const k = Math.min(1, (now - this.t0) / this.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const f = this.from, t = this.to;
+    const p = {
+      r: f.r + (t.r - f.r) * e
+      ,c: f.c + (t.c - f.c) * e
+      ,a: f.a + (t.a - f.a) * e
+    };
+    if (k >= 1) { this.pose = {
+      ...t
+    }; this.to = null; }
+    return p;
+  }
+  // 壁や魔物にぶつかった演出／攻撃の演出（勇者が前に出る・魔物が光ってゆれる・倒したら光の粒が飛ぶ）
+  ,bump() { this.bumpT0 = performance.now(); }
+  ,attack(hit, killed) {
+    const now = performance.now();
+    this.lungeT0 = now;
+    this.flashes.set(hit.r + ',' + hit.c, now);
+    this.slashes.push({
+      r: hit.r
+      ,c: hit.c
+      ,t0: now
+    });
+    if (killed) for (let i = 0; i < 12; i++) { const a = Math.PI * 2 * i / 12; this.parts.push({
+      x: hit.c + 0.5
+      ,y: hit.r + 0.5
+      ,vx: Math.cos(a) * 2.4
+      ,vy: Math.sin(a) * 2.4 - 0.8
+      ,life: 1
+      ,col: i % 2 ? '#ffffff' : '#c9b8ff'
+    }); }
+  }
+};
+
