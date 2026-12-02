@@ -1080,3 +1080,176 @@ function showVariant(i) {
   Board.set(new World(v), v, CHAPTERS[S.st.ch].theme);
   renderTabs(); renderIO();
 }
+// 実行ボタン・1行ずつボタンが押されたとき。
+//   実行中なら：一時停止・再開・1行だけ進める
+//   実行前なら：空欄がすべて埋まっているか・書き方に誤りがないかを確かめてから、マップ1から実行を始める
+function startRun(stepMode) {
+  Sfx.ensure();
+  if (R.running) {
+    if (!stepMode && S.speed === 0) { if (!R.waiting) doStep(); return; }
+    if (stepMode) { if (!R.paused) { R.paused = true; renderButtons(); setStatus('一時停止中'); return; } if (!R.waiting) doStep(); }
+    else { R.paused = false; R.nextAt = 0; }
+    renderButtons(); return;
+  }
+  const miss = blankKeys(S.st).find(k => S.picks[k] == null);
+  if (miss) { S.cur = miss; renderCode(); renderChoices(); setMsg('空欄 <b>' + miss + '</b> がまだ選ばれていない。', 'err'); return; }
+  R.src = fillCode(S.st, S.picks);
+  try { Lang.parse(R.src); } catch (e) { S.failed = true; showError(e); Sfx.play('fail'); return; }
+  if (S.speed === 0) stepMode = true;
+  R.running = true; R.finished = false; R.paused = stepMode; R.results = []; R.nextAt = 0; R.waiting = false;
+  startVariant(0);
+  if (stepMode) { setMsg('<b>1行ずつ</b>　押すたびに1行実行する。光っている行が、いま実行した行。', 'info'); doStep(); }
+  else setMsg('呪文を実行中…', 'info');
+  renderButtons();
+  Coach.notify('run');
+}
+// i 番目のマップの実行を始める
+function startVariant(i) {
+  R.vi = i; S.vi = i;
+  R.runner = makeRunner(S.st, i, R.src); R.prev = {};
+  Board.set(R.runner.w, R.runner.v, CHAPTERS[S.st.ch].theme);
+  renderTabs(); renderIO(); markLine(0, 0); markLoop(0);
+  setStatus(S.st.variants.length > 1 ? 'マップ' + (i + 1) : '');
+}
+// 1行実行して、画面に反映する（効果音・行の印・繰り返しや条件分岐の知らせ・勇者の動き・変数の欄）。
+// silent のとき（速さ 4）は、画面の反映を省いて速く進める。戻り値は、次の行までの待ち時間を決めるのに使う
+function doStep(silent) {
+  const w = R.runner.w;
+  let r;
+  try { r = R.runner.step(); } catch (e) { return failRun(e); }
+  if (r.done) return finishVariant();
+  if (r.ev === 'print') Board.say(w.output[w.output.length - 1]);
+  else if (r.ev === 'move' || r.ev === 'turn') Board.sayDone();
+  if ((r.ev === 'attack' || r.ev === 'defeat') && w.hit) { Board.attack(w.hit, r.ev === 'defeat'); w.hit = null; }
+  if (!silent) {
+    if (r.ev === 'defeat') Sfx.play('defeat');
+    else if (r.ev === 'attack') Sfx.play('attack');
+    else if (r.ev === 'move') Sfx.play('move');
+    else if (r.ev === 'turn') Sfx.play('turn');
+    else if (r.ev === 'print') Sfx.play('print');
+    markLine(r.line, 0);
+    if (r.loopEnd) { markLoop(r.loopEnd.from, r.loopEnd.to, 'loop'); setMsg(esc(r.loopEnd.msg), 'loop'); Sfx.play('print'); }
+    else if (r.branch) { const k = r.branch.taken ? 'yes' : 'no'; markLoop(r.branch.from, r.branch.to, k); setMsg(esc(r.branch.msg), k); }
+    else if (!R.keepBox) markLoop(0);
+    R.keepBox = false;
+    Board.animateTo(S.speed === 4 ? 1 : Math.min(SPEEDS[S.speed] * 0.85, 320));
+    renderIO();
+  }
+  if (r.branch && r.branch.taken) R.keepBox = true;
+  return r.loopEnd ? 'loopend' : r.branch ? 'branch' : r.ev;
+}
+// エラーの文から、失敗の大きな表示の文と、勇者を倒れた姿にするかを決める
+function failInfo(msg) {
+  if (/嘘をつけ/.test(msg)) return [
+    (S.st.report ? S.st.report.who : GAME.king) + '「嘘をつけ！」'
+    ,true
+  ];
+  if (/報告していない/.test(msg)) return [
+    '報告を忘れた…'
+    ,false
+  ];
+  if (/崖から落ち/.test(msg)) return [
+    '崖から落ちてしまった…'
+    ,false
+  ];
+  if (/体当たり/.test(msg)) return [
+    '勇者は倒れた…'
+    ,true
+  ];
+  if (/壁にぶつかった/.test(msg)) return [
+    '壁に激突してしまった…'
+    ,true
+  ];
+  if (/空振り/.test(msg)) return [
+    '空振り！ 反撃をうけた…'
+    ,true
+  ];
+  if (/無限ループ|回数が/.test(msg)) return [
+    '同じ場所をさまよい続けた…'
+    ,false
+  ];
+  if (/光の門に着いていない|止まった場所/.test(msg)) return [
+    'たどり着けなかった…'
+    ,false
+  ];
+  if (/魔物があと/.test(msg)) return [
+    '魔物を倒しきれなかった…'
+    ,false
+  ];
+  if (/表示/.test(msg)) return [
+    '答えをまちがえた…'
+    ,false
+  ];
+  return [
+    '呪文が暴発した！'
+    ,true
+  ];
+}
+// 実行の途中で失敗したとき（壁にぶつかった・崖から落ちた・書き方の誤り など）
+function failRun(e) {
+  const w = R.runner.w;
+  R.running = false; R.finished = true; R.paused = false; S.failed = true;
+  R.results[R.vi] = false;
+  if (w.fell) { Board.animateTo(260); Board.fall(260); } else Board.snap();
+  if (w.bumped) Board.bump();
+  const [ft, down] = failInfo(String(e && e.message || ''));
+  Board.fail(ft, down);
+  Sfx.play(w.fell ? 'fall' : 'gameover');
+  renderIO(); renderTabs(); renderButtons();
+  showError(e, S.st.variants.length > 1 ? 'マップ' + (R.vi + 1) + '：' : '');
+  setStatus('失敗');
+}
+// エラーをメッセージ欄に出し、その行に印をつける
+function showError(e, where) {
+  if (e instanceof Lang.SpellError) {
+    markLine(0, e.line || 0);
+    setMsg((where || '') + (e.line ? '<b>' + e.line + '行目</b>　' : '') + esc(e.message), 'err');
+  } else {
+    setMsg('うまく実行できなかった：' + esc(String(e && e.message || e)), 'err');
+    console.error(e);
+  }
+}
+// 1つのマップの呪文を最後まで実行したとき。クリア条件を満たしていれば、次のマップへ進むか、
+// すべてのマップを突破していればステージクリア。満たしていなければ失敗
+function finishVariant() {
+  const st = S.st, v = st.variants[R.vi], w = R.runner.w;
+  Board.snap(); renderIO(); markLine(0, 0); markLoop(0);
+  const why = checkGoal(st, v, w);
+  if (why) {
+    R.results[R.vi] = false; R.running = false; R.finished = true; S.failed = true;
+    renderTabs(); renderButtons(); setStatus('失敗');
+    setMsg((st.variants.length > 1 ? 'マップ' + (R.vi + 1) + '：' : '') + esc(why), 'err');
+    const [ft, down] = failInfo(why);
+    Board.fail(ft, down);
+    Sfx.play('gameover');
+    return;
+  }
+  R.results[R.vi] = true; renderTabs();
+  if (w.goal) { Board.leave(); Sfx.play('warp'); }
+  if (R.vi < st.variants.length - 1) {
+    Sfx.play('ok');
+    setMsg('マップ' + (R.vi + 1) + ' 突破！ 次のマップでも確かめる…', 'ok');
+    R.waiting = true;
+    setTimeout(() => { if (!R.running) return; R.waiting = false; startVariant(R.vi + 1); renderButtons(); if (R.paused) doStep(); }, Board.sayText != null ? 1900 : 1000);
+    return;
+  }
+  R.running = false; R.finished = true; renderButtons(); setStatus('クリア');
+  setMsg('すべてのマップを突破した！', 'ok');
+  const cst = S.st;
+  setTimeout(() => { if (S.st === cst && R.finished) stageClear(); }, (w.goal ? 1100 : 300) + (Board.sayText != null ? 800 : 0));
+}
+// 実行をやめて、マップを実行前の状態に戻す
+function stopRun(quiet) {
+  markLoop(0);
+  const was = R.running || R.finished;
+  R.running = false; R.finished = false; R.paused = false; R.waiting = false; R.runner = null;
+  if (S.st) showVariant(S.vi);
+  markLine(0, quiet ? Ed.err : 0); renderButtons(); setStatus('');
+  if (was && !quiet) setMsg('停止した。', 'info');
+}
+$('runBtn').addEventListener('click', () => startRun(false));
+$('stepBtn').addEventListener('click', () => startRun(true));
+$('stopBtn').addEventListener('click', () => stopRun(false));
+// 速さは 0（手動）→ 1 → 2 → 3 → 4（一瞬）→ 0 … の順に切りかわる
+$('speedBtn').addEventListener('click', () => { S.speed = (S.speed + 1) % 5; S.prog.speed = S.speed; persist(); renderButtons(); });
+
