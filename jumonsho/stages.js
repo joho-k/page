@@ -1373,6 +1373,150 @@ const STAGES = [
     ]
     ,point: '「最大値そのもの」と「最大値の位置」のどちらを覚えるかで処理が変わります。第5章クリア！ いよいよ魔王城へ。'
   }
+  // ───────── 第6章 関数の神殿（関数） ─────────
+  ,{
+    ch: 6
+    ,title: '技の呪文'
+    ,concept: '関数'
+    ,tut: true
+    ,brief: '「二段斬り」（攻撃2回）を関数 nidan_giri にまとめた。名前を呼んで、HP2のゴブリンを倒そう。'
+    ,code: '関数 nidan_giri():\n  攻撃する()\n  攻撃する()\n進む()\nnidan_giri()\n進む()\n進む()\n{ア}\n進む()\n進む()\n進む()'
+    ,blanks: {
+      'ア': {
+        opts: [
+          '攻撃する()'
+          ,'nidan_giri()'
+          ,'nidan_giri'
+          ,'関数 nidan_giri()'
+        ]
+        ,ans: 1
+      }
+    }
+    ,variants: [
+      corr('#S.2.2.G#')
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '関数'
+      ,text: '「関数 名前():」の下に字下げして書いた呪文のまとまりに、名前をつけられます。名前() と書くと、その中身がまとめて実行されます（関数の呼び出し）。'
+    }
+    ,hints: [
+      '2体目のゴブリンも2回攻撃しないと倒せません。'
+      ,'二段斬りの関数を呼び出す。() を忘れずに。'
+    ]
+    ,point: '関数の定義（関数 〜:）を書いただけでは何も起こりません。呼び出したときに初めて中身が実行されます。共通テストでも「どこで呼び出されているか」を追う力が問われます。'
+    ,coach: [
+      {
+        skill: '関数'
+        ,text: '新しい呪文「関数」を覚えた！ よく使う呪文のまとまりに名前をつけて、何度でも呼び出せます。'
+      }
+      ,{
+        target: '.row[data-line="1"]'
+        ,text: '「関数 nidan_giri():」から、字下げした2行が関数の中身です。ここを書いただけでは、まだ何も起こりません。'
+      }
+      ,{
+        target: '.row[data-line="5"]'
+        ,text: 'nidan_giri() と書くと、関数の中身（攻撃する() を2回）がまとめて実行されます。「1行ずつ」で、関数の中に入って戻ってくる様子を見てみよう。'
+      }
+    ]
+  }
+  ,{
+    ch: 6
+    ,title: '引数の呪文'
+    ,concept: '関数（引数）'
+    ,brief: '関数 kougeki(kaisu) は、kaisu 回攻撃する技。HP2 と HP3 の魔物に、ちょうどの回数を渡そう。'
+    ,code: '関数 kougeki(kaisu):\n  i を 1 から kaisu まで 1 ずつ増やしながら繰り返す:\n    攻撃する()\n進む()\nkougeki(2)\n進む()\n進む()\nkougeki({ア})\n進む()\n進む()\n進む()'
+    ,blanks: {
+      'ア': {
+        opts: [
+          '2'
+          ,'3'
+          ,'kaisu'
+          ,'i'
+        ]
+        ,ans: 1
+      }
+    }
+    ,variants: [
+      corr('#S.2.3.G#')
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '引数'
+      ,text: '関数を呼ぶときに ( ) の中に書いた値は、関数の中の変数（引数）に入ります。kougeki(3) と呼ぶと、kaisu に 3 が入って実行されます。'
+    }
+    ,hints: [
+      '2体目の魔物のHPはいくつ？'
+      ,'HP3 なので kougeki(3)。'
+    ]
+    ,point: '引数の名前（kaisu）は関数の中だけで使える変数です。関数の外で kaisu を使うことはできません。'
+    ,coach: [
+      {
+        skill: '引数'
+        ,text: '新しい呪文「引数」を覚えた！ 関数を呼ぶとき、( ) の中に値を渡せます。'
+      }
+      ,{
+        target: '.row[data-line="1"]'
+        ,text: '「関数 kougeki(kaisu):」の kaisu が引数。kougeki(2) と呼ぶと、kaisu に 2 が入って中身が実行されます。'
+      }
+      ,{
+        text: 'kaisu は関数の中だけの変数です。関数の外から kaisu と書いても使えません。'
+      }
+    ]
+  }
+  ,{
+    ch: 6
+    ,title: '返す呪文'
+    ,concept: '関数（戻り値）'
+    ,brief: '魔物は魔力で HP が2倍になっている（もとの HP は変数 kihon）。関数 baizou で2倍の値を計算して返そう。'
+    ,code: '関数 baizou(x):\n  {ア} を返す\nhp = baizou(kihon)\n進む()\ni を 1 から hp まで 1 ずつ増やしながら繰り返す:\n  攻撃する()\n進む()\n進む()\n進む()'
+    ,blanks: {
+      'ア': {
+        opts: [
+          'x * 2'
+          ,'x + 2'
+          ,'kihon * 2'
+          ,'x'
+        ]
+        ,ans: 0
+      }
+    }
+    ,variants: [
+      doubleVariant(1)
+      ,doubleVariant(2)
+      ,doubleVariant(3)
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '〜 を返す（戻り値）'
+      ,text: '「値 を返す」と書くと、その値が関数を呼び出したところに返ってきます。hp = baizou(kihon) なら、返ってきた値が hp に入ります。'
+    }
+    ,hints: [
+      '関数の中では、渡された値は x という名前で使えます。'
+      ,'x の2倍なので「x * 2 を返す」。'
+    ]
+    ,point: '関数の中では、外の変数（kihon）ではなく引数（x）を使います。どの値が引数に入り、何が返ってくるかを追うのが、関数の問題のポイントです。'
+    ,coach: [
+      {
+        skill: '〜を返す（戻り値）'
+        ,text: '新しい呪文「〜を返す」を覚えた！ 関数で計算した値を、呼び出したところへ返せます。'
+      }
+      ,{
+        target: '.row[data-line="3"]'
+        ,text: 'hp = baizou(kihon) では、kihon の値が x に入って関数が実行され、返ってきた値が hp に入ります。'
+      }
+      ,{
+        target: '#vars'
+        ,text: 'kihon の値はマップごとに違います。関数の中では kihon ではなく、引数の x を使おう。'
+      }
+    ]
+  }
 ];
 // ステージの後処理（engine.js の prepareStages）
 prepareStages(STAGES);
