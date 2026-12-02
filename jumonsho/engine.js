@@ -346,6 +346,201 @@ const Lang = (() => {
     return -1;
   }
 
+  // ---------- 文の構文解析 ----------
+  // 呪文書全体を「文の木」にする。
+  // 各行の字下げの幅を調べ、字下げが同じ行の並びを1つのブロック（もし・繰り返し・関数の中身）として読む。
+  // 返す値：{ body: いちばん外側の文の並び, funcs: 定義された関数（名前 → 関数の文） }
+  function parse(src) {
+    const raw = src.replace(/\r/g, '').split('\n');
+    const L = [];
+    // 行ごとに、字下げの幅（ind）・コメントを除いた中身（text）・行番号（line）を取り出す。空行は捨てる
+    raw.forEach((t, i) => {
+      let w = 0, k = 0;
+      while (k < t.length && IND[t[k]] !== undefined) { w += IND[t[k]]; k++; }
+      const body = stripComment(toHalf(t.slice(k))).trim();
+      if (body) L.push({
+        ind: w
+        ,text: body
+        ,line: i + 1
+      });
+    });
+    // 先に関数の定義だけを探しておく（定義より上の行で呼び出しても「そんな命令はない」と言わないように）
+    USER = new Set(L.map(l => /^関数\s+([^\s(（]+)\s*[(（]/.exec(l.text)).filter(Boolean).map(m => m[1]));
+    const funcs = {};
+    let pos = 0;
+    // 字下げが ind の行が続くあいだ、文を1つずつ読む。字下げが浅くなったらブロックの終わり
+    function block(ind) {
+      const out = [];
+      while (pos < L.length) {
+        const ln = L[pos];
+        if (ln.ind < ind) break;
+        if (ln.ind > ind) throw new SpellError('字下げ（行頭の空白）が上の行とそろっていません', ln.line);
+        out.push(statement(ln));
+      }
+      return out;
+    }
+    // 「もし」「繰り返す」「関数」の行の次から始まる、1段深いブロックを読む
+    function child(ln, what) {
+      pos++;
+      if (pos >= L.length || L[pos].ind <= ln.ind) throw new SpellError('「' + what + '」の中身がありません。次の行を字下げして（行頭に空白2つ）書きましょう', ln.line);
+      return block(L[pos].ind);
+    }
+    // 行末の「:」を取りのぞく
+    const head = text => text.replace(/\s*:\s*$/, '').trim();
+    // 1行を見て、どの文かを決めて木の節にする。
+    // 正しい形に近いのに少し違うときは、正しい書き方をエラーで教える。
+    function statement(ln) {
+      const h = head(ln.text);
+      let m;
+      // 関数の定義　例：関数 nidan_giri():　／　関数 baizou(x):
+      if ((m = /^関数\s+([^\s(]+)\s*\((.*)\)$/.exec(h))) {
+        const name = m[1], params = m[2].trim() ? m[2].split(',').map(x => x.trim()) : [];
+        if (!ID_FULL.test(name) || FN_SET.has(name)) throw new SpellError('関数の名前「' + name + '」は使えません', ln.line);
+        params.forEach(p => { if (!ID_FULL.test(p)) throw new SpellError('引数の名前「' + p + '」が正しくありません', ln.line); });
+        const s = {
+          k: 'func'
+          ,line: ln.line
+          ,name
+          ,params
+        };
+        s.body = child(ln, '関数'); s.endLine = L[pos - 1].line;
+        // 関数の中で使われる変数（引数と、中で代入される変数）を覚えておく
+        s.locals = new Set(params);
+        const walk = list => list.forEach(t => { if (t.k === 'assign') t.items.forEach(it => { if (it.lhs.k === 'var') s.locals.add(it.lhs.name); }); if (t.k === 'for') s.locals.add(t.v); [
+          'body'
+          ,'elseBody'
+        ].forEach(k => t[k] && walk(t[k])); (t.branches || []).forEach(br => walk(br.body)); });
+        walk(s.body);
+        funcs[name] = s;
+        return s;
+      }
+      if (/^関数/.test(h)) throw new SpellError('関数は「関数 名前(引数):」の形で書き、次の行から中身を字下げして書きます', ln.line);
+      // 戻り値　例：x * 2 を返す
+      if ((m = /^(.+?)\s*を返す$/.exec(h))) { pos++; return {
+        k: 'ret'
+        ,line: ln.line
+        ,e: E(m[1], ln.line)
+      }; }
+      // 回数の繰り返し　例：i を 1 から 10 まで 1 ずつ増やしながら繰り返す:
+      if ((m = /^(.+?)\s*を\s*(.+?)\s*から\s*(.+?)\s*まで\s*(.+?)\s*ずつ\s*(増やし|減らし)ながら\s*繰り返す$/.exec(h))) {
+        const v = m[1].trim();
+        if (!ID_FULL.test(v)) throw new SpellError('繰り返しで数える変数の名前「' + v + '」が正しくありません', ln.line);
+        const s = {
+          k: 'for'
+          ,line: ln.line
+          ,v
+          ,from: E(m[2], ln.line)
+          ,to: E(m[3], ln.line)
+          ,step: E(m[4], ln.line)
+          ,inc: m[5] === '増やし'
+        };
+        s.body = child(ln, '繰り返し'); s.endLine = L[pos - 1].line;
+        return s;
+      }
+      // 条件の繰り返し　例：前が壁() でない の間繰り返す:
+      if ((m = /^(.+?)\s*の間\s*,?\s*繰り返す$/.exec(h))) {
+        const s = {
+          k: 'while'
+          ,line: ln.line
+          ,cond: E(m[1], ln.line)
+          ,condSrc: m[1].trim()
+        };
+        s.body = child(ln, '繰り返し'); s.endLine = L[pos - 1].line;
+        return s;
+      }
+      // 条件分岐　例：もし 前に魔物がいる() ならば:
+      // 同じ字下げで続く「そうでなくもし … ならば:」「そうでなければ:」も、ここでまとめて読む
+      if ((m = /^もし\s*(.+?)\s*ならば$/.exec(h))) {
+        const s = {
+          k: 'if'
+          ,line: ln.line
+          ,branches: []
+          ,elseBody: null
+        };
+        s.branches.push({
+          cond: E(m[1], ln.line)
+          ,condSrc: m[1].trim()
+          ,line: ln.line
+          ,body: child(ln, 'もし')
+          ,endLine: L[pos - 1].line
+        });
+        while (pos < L.length && L[pos].ind === ln.ind) {
+          const nx = L[pos]; const nh = head(nx.text); let mm;
+          if ((mm = /^そうでなくもし\s*(.+?)\s*ならば$/.exec(nh))) {
+            s.branches.push({
+              cond: E(mm[1], nx.line)
+              ,condSrc: mm[1].trim()
+              ,line: nx.line
+              ,body: child(nx, 'そうでなくもし')
+              ,endLine: L[pos - 1].line
+            });
+          } else if (/^そうでなければ$/.test(nh)) {
+            s.elseLine = nx.line; s.elseBody = child(nx, 'そうでなければ'); s.elseEnd = L[pos - 1].line; break;
+          } else break;
+        }
+        return s;
+      }
+      if (/^そうでなくもし/.test(h) || /^そうでなければ/.test(h)) throw new SpellError('この「' + (h.startsWith('そうでなくもし') ? 'そうでなくもし' : 'そうでなければ') + '」に対応する「もし」が見つかりません。「もし」と字下げをそろえましょう', ln.line);
+      if (/^もし/.test(h)) throw new SpellError('「もし 条件 ならば:」の形で書きましょう', ln.line);
+      if (/繰り返す$/.test(h)) throw new SpellError('繰り返しの形が違います。「i を 1 から 10 まで 1 ずつ増やしながら繰り返す:」か「条件 の間繰り返す:」で書きましょう', ln.line);
+      // 増やす・減らす　例：kazu を 1 増やす
+      if ((m = /^(.+?)\s*を\s*(.+?)\s*(増やす|減らす)$/.exec(h)) && ID_FULL.test(m[1].trim())) {
+        pos++;
+        return {
+          k: 'incr'
+          ,line: ln.line
+          ,name: m[1].trim()
+          ,amount: E(m[2], ln.line)
+          ,sign: m[3] === '増やす' ? 1 : -1
+        };
+      }
+      // ここまでのどれでもなければ、代入文（kazu = 0 など）か、命令の呼び出し（進む() など）
+      pos++;
+      const tokens = lex(h, ln.line);
+      const parts = splitTop(tokens);
+      if (parts.some(pt => topEq(pt) >= 0)) {
+        const items = parts.map(pt => {
+          const k = topEq(pt);
+          if (k < 0) throw new SpellError('「,」で区切った代入は、それぞれ「変数 = 値」の形にしましょう', ln.line);
+          const lhs = parseTokens(pt.slice(0, k), ln.line);
+          if (lhs.k !== 'var' && lhs.k !== 'idx') throw new SpellError('「=」の左側には変数名を書きます（代入）', ln.line);
+          if (lhs.k === 'var' && FN_SET.has(lhs.name)) throw new SpellError('「' + lhs.name + '」は命令の名前なので変数には使えません', ln.line);
+          return {
+            lhs
+            ,rhs: parseTokens(pt.slice(k + 1), ln.line)
+          };
+        });
+        return {
+          k: 'assign'
+          ,line: ln.line
+          ,items
+        };
+      }
+      const e = parseTokens(tokens, ln.line);
+      if (e.k === 'var' && (FN_SET.has(e.name) || USER.has(e.name))) throw new SpellError('命令には () をつけて「' + e.name + '()」と書きます', ln.line);
+      if (e.k === 'var' && ALIASES[e.name]) throw new SpellError('「' + e.name + '」という命令はありません。もしかして ' + ALIASES[e.name] + '() ？', ln.line);
+      if (e.k !== 'call') throw new SpellError('この行は値を計算するだけで、何もしません。代入（x = …）か命令（進む() など）を書きましょう', ln.line);
+      return {
+        k: 'expr'
+        ,line: ln.line
+        ,e
+      };
+    }
+    // 1行目に字下げがあると、そのあと全体の字下げがずれてしまうので、先にエラーにする
+    if (L.length && L[0].ind > 0) throw new SpellError('最初の行は字下げしないで書きましょう', L[0].line);
+    const body = block(0);
+    if (pos < L.length) throw new SpellError('字下げ（行頭の空白）がそろっていません', L[pos].line);
+    return {
+      body
+      ,funcs
+    };
+  }
+
+  // 空行とコメントだけの行を除いた、呪文の行数
+  function countLines(src) {
+    return src.replace(/\r/g, '').split('\n').filter(t => stripComment(toHalf(t)).replace(/^[\s|｜│┃⎿└┗]+/, '').trim()).length;
+  }
+
   // 外から使うもの
   return {
     parse
