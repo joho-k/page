@@ -1253,3 +1253,22 @@ $('stopBtn').addEventListener('click', () => stopRun(false));
 // 速さは 0（手動）→ 1 → 2 → 3 → 4（一瞬）→ 0 … の順に切りかわる
 $('speedBtn').addEventListener('click', () => { S.speed = (S.speed + 1) % 5; S.prog.speed = S.speed; persist(); renderButtons(); });
 
+let lastT = performance.now();
+// 毎フレーム呼ばれる。実行中で、次の行の時刻になっていたら1行進め、盤面を描く。
+// 繰り返しの終了・条件分岐・表示する のあとは、知らせを読めるように長めに待つ
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (R.running && !R.paused && S.speed !== 0 && !R.waiting && now >= R.nextAt) {
+    if (S.speed === 4) {
+      let n = 0;
+      while (R.running && !R.waiting && n < 60) { doStep(true); n++; }
+      if (R.running && R.runner) { Board.snap(); renderIO(); }
+    } else {
+      const ev = doStep(false);
+      R.nextAt = now + (ev === 'loopend' ? Math.max(S.speed >= 3 ? 250 : 700, SPEEDS[S.speed] * 2) : ev === 'branch' ? SPEEDS[S.speed] * 0.8 : ev === 'print' ? 900 : 0) + (ev === 'move' || ev === 'turn' || ev === 'attack' || ev === 'defeat' ? SPEEDS[S.speed] : SPEEDS[S.speed] * 0.45);
+    }
+  }
+  Board.draw(now, dt);
+  requestAnimationFrame(frame);
+}
+
