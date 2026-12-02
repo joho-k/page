@@ -601,5 +601,131 @@ const Board = {
       ,col: i % 2 ? '#ffffff' : '#c9b8ff'
     }); }
   }
+  // 毎フレームの描画。now0 は今の時刻、dt は前のフレームからの秒数。
+  // 音の遅れ（vd）のぶんだけ時刻を戻して描き、効果音と動きがそろって見えるようにする
+  ,draw(now0, dt) {
+    const now = now0 - this.vd();
+    const w = this.w; if (!w) return;
+    const ctx = this.ctx, T = this.T, p = T / 16;
+    // 失敗した直後は、盤面を左右にゆらす
+    const sh = this.failT0 >= 0 && now - this.failT0 < 420 ? Math.round(Math.sin((now - this.failT0) / 22) * 4 * (1 - (now - this.failT0) / 420)) : 0;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.cv.width, this.cv.height);
+    ctx.drawImage(this.layer, sh * this.dpr, 0);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, sh * this.dpr, 0);
+    if (w.goal) {
+      // 光の門：色がめぐる四角い輪
+      const gx = w.goal.c * T, gy = w.goal.r * T, ph = Math.floor(now / 160);
+      const cols = [
+        '#ffffff'
+        ,'#9ff3e4'
+        ,'#41d6be'
+        ,'#2a8fa0'
+        ,'#ffcc3d'
+      ];
+      for (let k = 0; k < 5; k++) {
+        const inset = (1 + k * 1.4) * p, sz = T - inset * 2;
+        ctx.fillStyle = cols[(k + ph) % cols.length];
+        ctx.fillRect(gx + inset, gy + inset, sz, p); ctx.fillRect(gx + inset, gy + inset + sz - p, sz, p);
+        ctx.fillRect(gx + inset, gy + inset, p, sz); ctx.fillRect(gx + inset + sz - p, gy + inset, p, sz);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + 0.25 * Math.sin(now / 200)) + ')';
+      ctx.fillRect(gx + 7 * p, gy + 7 * p, 2 * p, 2 * p);
+    }
+    // 魔物（攻撃を受けた直後は白く光ってゆれる）と、右上のHP
+    for (const [key, hp] of w.mon) {
+      const [r, c] = key.split(',').map(Number);
+      const [name, pal] = monSprite(w.maxHp.get(key), this.v && this.v.mon);
+      const fl = this.flashes.get(key);
+      const shake = fl && now - fl < 260 ? Math.round(Math.sin((now - fl) / 18) * 1.5) * p : 0;
+      const bob = name === 'slime' ? Math.round(Math.sin(now / 260 + r + c) * 1) * p : 0;
+      if (this.v && this.v.split) { // 合体スライム：小さなスライムを匹数ぶん並べ、1匹ずつHPを表示
+        const { n, h } = this.v.split, s = T / 2, q = p / 2, off = n <= 2 ? T / 4 : 0;
+        ctx.font = Math.max(7, Math.round(T * 0.26)) + 'px DotGothic16, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i = 0; i < n; i++) {
+          const hi = Math.max(0, Math.min(h, hp - i * h)); if (!hi) continue;
+          const x = c * T + (i % 2) * s + shake, y = r * T + Math.floor(i / 2) * s + off + bob;
+          drawSprite(ctx, SPR.slime, PAL.slime, x, y, q);
+          ctx.fillStyle = '#120f26'; ctx.fillRect(x + s * 0.55, y, s * 0.45, s * 0.42);
+          ctx.fillStyle = C.hp; ctx.fillText(String(hi), x + s * 0.775, y + s * 0.22);
+        }
+        if (fl && now - fl < 140) { ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(c * T, r * T, T, T); }
+        continue;
+      }
+      drawSprite(ctx, SPR[name], pal, c * T + shake, r * T + bob, p);
+      if (fl && now - fl < 140) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(c * T + 2 * p, r * T + 2 * p, 12 * p, 12 * p); }
+      // HP表示
+      const bw = Math.max(9 * p, 7), bh = Math.max(6 * p, 7), bx = c * T + T - bw - p * 0.5, by = r * T + p * 0.5;
+      ctx.fillStyle = '#120f26'; ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = C.hp; ctx.font = Math.max(7, Math.round(bh * 1.05)) + 'px DotGothic16, monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(hp), bx + bw / 2, by + bh / 2 + 0.5);
+    }
+    // 勇者：ぶつかる・攻撃する・ワープ・落下・やられた の演出を位置や回転、大きさ、色に反映して描く
+    const ps = this.current(now);
+    if (this.sayText != null) { if (this.sayHide && now > this.sayUntil) this.say(null); else this.placeSpeech(); }
+    let ox = 0, oy = 0;
+    const d = DIRS[((Math.round(ps.a) % 4) + 4) % 4];
+    if (this.bumpT0 >= 0) {
+      const k = (now - this.bumpT0) / 320;
+      if (k >= 1) this.bumpT0 = -1; else { const s = Math.sin(k * Math.PI) * 0.28; ox = d[1] * s; oy = d[0] * s; }
+    }
+    if (this.lungeT0 >= 0) {
+      const k = (now - this.lungeT0) / 220;
+      if (k >= 1) this.lungeT0 = -1; else { const s = Math.sin(k * Math.PI) * 0.35; ox += d[1] * s; oy += d[0] * s; }
+    }
+    let alpha = 1, extraRot = 0, pal = PAL.hero, ang = ps.a;
+    let scale = 1;
+    if (this.leaveT0 >= 0) { // ワープ：回転しながら小さくなって光に消える
+      const k = Math.min(1, (now - this.leaveT0) / 1000);
+      ang = ps.a + k * k * 8; scale = 1 - k * 0.9; alpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3; oy -= k * 0.4;
+    }
+    if (this.fallT0 >= 0 && now >= this.fallT0) { // 崖から落ちる
+      const k = Math.min(1, (now - this.fallT0) / 800);
+      ang = ps.a + k * 3; scale = 1 - k * 0.85; alpha = 1 - k * 0.8; pal = PAL.heroDown;
+    }
+    if (this.failT0 >= 0 && this.failDown) {
+      const k = Math.min(1, (now - this.failT0) / 350);
+      extraRot = k * 0.5; pal = PAL.heroDown;
+    }
+    if (alpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate((ps.c + 0.5 + ox) * T, (ps.r + 0.5 + oy) * T);
+      ctx.rotate((ang + extraRot) * Math.PI / 2);
+      ctx.scale(scale, scale);
+      drawSprite(ctx, SPR.hero, pal, -T / 2, -T / 2, p);
+      ctx.restore();
+    }
+    // ワープの光の柱
+    if (this.leaveT0 >= 0 && w.goal) {
+      const k = Math.min(1, (now - this.leaveT0) / 1000), gx = w.goal.c * T, gy = w.goal.r * T;
+      const a = k < 0.5 ? k * 2 : 2 - k * 2;
+      ctx.fillStyle = 'rgba(200,255,245,' + (a * 0.55) + ')'; ctx.fillRect(gx + 3 * p, 0, 10 * p, gy + T);
+      ctx.fillStyle = 'rgba(255,255,255,' + (a * 0.8) + ')'; ctx.fillRect(gx + 6 * p, 0, 4 * p, gy + T);
+      for (let i = 0; i < 10; i++) { const yy = gy + T - ((now / 3 + i * 37) % (gy + T)); ctx.fillStyle = 'rgba(255,255,255,' + a + ')'; ctx.fillRect(gx + ((i * 5) % 12 + 2) * p, yy, p, p); }
+    }
+    // 攻撃の斬撃のあと
+    this.slashes = this.slashes.filter(s => now - s.t0 < 240);
+    for (const s of this.slashes) {
+      const k = (now - s.t0) / 240;
+      ctx.fillStyle = 'rgba(255,255,255,' + (1 - k) + ')';
+      for (let i = 0; i < 10; i++) ctx.fillRect(s.c * T + (3 + i) * p, s.r * T + (12 - i) * p - k * 2 * p, p * 1.4, p * 1.4);
+    }
+    // 倒したときに飛び散る光の粒（重力で少しずつ落ちる）
+    if (this.parts.length) {
+      for (const q of this.parts) {
+        q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 4 * dt; q.life -= dt * 1.6;
+        if (q.life > 0) { ctx.fillStyle = q.col || C.gold; ctx.fillRect(q.x * T - p, q.y * T - p, p * 2.2, p * 2.2); }
+      }
+      this.parts = this.parts.filter(q => q.life > 0);
+    }
+    // 失敗したときは、赤く光らせてから画面を暗くする
+    if (this.failT0 >= 0) {
+      const t = now - this.failT0, W = w.cols * T, H = w.rows * T;
+      if (t < 450) { ctx.fillStyle = 'rgba(255,40,70,' + (0.45 * (1 - t / 450)) + ')'; ctx.fillRect(0, 0, W, H); }
+      ctx.fillStyle = 'rgba(10,4,20,' + Math.min(0.55, t / 700) + ')'; ctx.fillRect(0, 0, W, H);
+    }
+  }
 };
 
