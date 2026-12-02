@@ -993,3 +993,41 @@ function openEnds(v) {
   v.map = m.map(r => r.join(''));
   return v;
 }
+// 1つのマップでの、勇者と魔物の今の状態。
+//   r, c：勇者のいる行と列　d：向き（DIRS の番号）　mon："行,列" → 魔物の残りHP
+//   output：表示する() で表示した文字列　ev：直前の動き（画面の演出と効果音に使う）
+//   bumped・fell・hit：ぶつかった・落ちた・攻撃が当たったマス（失敗や攻撃の演出に使う）
+class World {
+  constructor(v) {
+    this.map = v.map.map(s => s.split(''));
+    this.rows = this.map.length;
+    this.cols = Math.max(...v.map.map(s => s.length));
+    this.mon = new Map(); this.maxHp = new Map(); this.goal = null; this.totalMon = 0; this.defeated = 0;
+    this.map.forEach((row, r) => row.forEach((ch, c) => {
+      if (ch === 'S') { this.r = r; this.c = c; }
+      if (/[1-9]/.test(ch)) { this.mon.set(r + ',' + c, +ch); this.maxHp.set(r + ',' + c, +ch); this.totalMon++; }
+      if (ch === 'G') this.goal = {
+        r
+        ,c
+      };
+    }));
+    this.d = v.dir; this.output = []; this.moves = 0; this.attacks = 0; this.ev = null; this.bumped = false; this.hit = null;
+  }
+  // マスの文字。マップの外は壁として扱う
+  cell(r, c) { return (this.map[r] && this.map[r][c]) || '#'; }
+  // 壁か。空（-）も進めないので壁として扱う
+  isWall(r, c) { const ch = this.cell(r, c); return ch === '#' || ch === '-'; }
+  // 今の向きから k だけ回った方向の、となりのマス（k = 0：前、1：右、-1：左）
+  ahead(k) { const d = (this.d + k + 4) % 4; return [
+    this.r + DIRS[d][0]
+    ,this.c + DIRS[d][1]
+  ]; }
+  atGoal() { return !!this.goal && this.r === this.goal.r && this.c === this.goal.c; }
+  // 前のマスに魔物がいるか
+  monAhead() { const [r, c] = this.ahead(0); return this.mon.has(r + ',' + c); }
+  // 魔物の残りHPをまとめた文字列（無限ループの判定に使う）
+  sig() { return [
+    ...this.mon.values()
+  ].join(','); }
+}
+
