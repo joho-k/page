@@ -803,3 +803,159 @@ const Lang = (() => {
   };
 })();
 
+// =====================================================================
+//  勇者の世界
+// =====================================================================
+// マップは文字列の配列で、1文字が1マス。上から0行目、1行目…、左から0列目、1列目…と数える。
+//   #：壁　.：道　S：スタート　G：ゴール（光の門）　1〜9：魔物（数字がHP）
+//   -：空（壁と同じく進めない）　O：崖（進むと落ちる）
+// 「variant（マップ）」は1つのマップの設定：{ map, dir: 最初の向き, vars: 最初から入っている変数, … }
+
+// 向きの番号（0:上 1:右 2:下 3:左）ごとの、1マス進んだときの [行の変化, 列の変化]。
+// 行の番号は下へ行くほど大きくなるので、下は [1, 0]、上は [-1, 0] になる。
+// 右を向く＝番号を1増やす、左を向く＝番号を1減らす（4 で割った余りを使い、0〜3 におさめる）
+const DIRS = [
+  [-1,0]
+  ,[0,1]
+  ,[1,0]
+  ,[0,-1]
+];
+// 上 右 下 左
+
+// 道順の文字列からマップを作る。dir は最初の向き。
+//   F：進む　R：右を向く　L：左を向く　数字：今いるマスにそのHPの魔物を置く
+// 最後にいたマスがゴール（光の門）。通ったマスのまわりを壁（#）で囲んで返す
+function routeMap(dir, ops) {
+  let r = 0, c = 0, d = dir;
+  const cells = new Map([
+    [
+      '0,0'
+      ,'S'
+    ]
+  ]);
+  for (const ch of ops) {
+    if (ch === 'F') {
+      r += DIRS[d][0]; c += DIRS[d][1];
+      const key = r + ',' + c;
+      if (cells.has(key)) throw new Error('route overlaps at ' + key);
+      cells.set(key, '.');
+    } else if (ch === 'R') d = (d + 1) % 4;
+    else if (ch === 'L') d = (d + 3) % 4;
+    else if (/[1-9]/.test(ch)) cells.set(r + ',' + c, ch);
+  }
+  cells.set(r + ',' + c, 'G');
+  let r0 = Infinity, r1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+  for (const k of cells.keys()) { const [a, b] = k.split(',').map(Number); r0 = Math.min(r0, a); r1 = Math.max(r1, a); c0 = Math.min(c0, b); c1 = Math.max(c1, b); }
+  const map = [];
+  for (let i = r0 - 1; i <= r1 + 1; i++) {
+    let row = '';
+    for (let j = c0 - 1; j <= c1 + 1; j++) row += cells.get(i + ',' + j) || '#';
+    map.push(row);
+  }
+  return {
+    map
+    ,dir
+  };
+}
+// 横一列の通路のマップ（上下は壁）。右向きでスタート
+const corr = row => ({
+  map: [
+    '#'.repeat(row.length)
+    ,row
+    ,'#'.repeat(row.length)
+  ]
+  ,dir: 1
+});
+// 配列 Hosuu の値の歩数ずつ進み、左・右と交互に曲がる道
+function hosuuVariant(arr) {
+  const ops = arr.map((n, i) => 'F'.repeat(n) + (i < arr.length - 1 ? (i % 2 === 0 ? 'L' : 'R') : '')).join('');
+  return Object.assign(routeMap(1, ops), {
+    vars: {
+      Hosuu: arr
+    }
+  });
+}
+// 塔の高さの配列 Takasa。いちばん高い塔の前（target）で止まれば正解
+function towerVariant(arr) {
+  const n = arr.length, sky = '-'.repeat(n + 2);
+  let best = 0; arr.forEach((h, i) => { if (h > arr[best]) best = i; });
+  return {
+    map: [
+      sky
+      ,sky
+      ,sky
+      ,'#S' + '.'.repeat(n - 1) + '#'
+      ,'#'.repeat(n + 2)
+    ]
+    ,dir: 1
+    ,vars: {
+      Takasa: arr
+    }
+    ,towers: arr
+    ,target: {
+      r: 3
+      ,c: 1 + best
+    }
+    ,answer: String(arr[best])
+  };
+}
+// 魔物の隊列：HP[i] の魔物が 1 マスおきに並ぶ
+function armyVariant(arr) {
+  return Object.assign(corr('#S' + arr.map(h => '.' + h).join('') + 'G#'), {
+    vars: {
+      HP: arr
+    }
+    ,labels: arr.map((_, i) => ({
+      c: 3 + i * 2
+      ,text: 'HP[' + i + ']'
+    }))
+  });
+}
+// 配列 Teki：1 なら i 回目に進む先に魔物（最後の要素は出口なので 0）
+function tekiVariant(arr) {
+  const v = corr('#S' + arr.slice(0, -1).map(x => x ? '1' : '.').join('') + 'G#');
+  v.vars = {
+    Teki: arr
+  }; v.labels = arr.map((_, i) => ({
+    c: 2 + i
+    ,text: '[' + i + ']'
+  }));
+  return v;
+}
+// HP hp のスライム kazu 匹が合体した魔物（HP は kazu * hp）。盤面では小さなスライムを匹数ぶん並べて描く
+function calcVariant(kazu, hp) { return Object.assign(corr('#S.' + (kazu * hp) + '.G#'), {
+  vars: {
+    kazu
+    ,hp
+  }
+  ,mon: 'slime'
+  ,split: {
+    n: kazu
+    ,h: hp
+  }
+}); }
+// 変数 namae が入った、まっすぐな短い道
+function nameVariant(namae) { return Object.assign(corr('#S..G#'), {
+  vars: {
+    namae
+  }
+}); }
+// n が偶数なら左、奇数なら右に曲がる道
+function parityVariant(n) { return Object.assign(routeMap(1, n % 2 === 0 ? 'FFLFF' : 'FFRFF'), {
+  vars: {
+    n
+  }
+}); }
+// 変数 kihon の2倍のHPの魔物がいる道
+function doubleVariant(k) { return Object.assign(corr('#S.' + (2 * k) + '.G#'), {
+  vars: {
+    kihon: k
+  }
+}); }
+// 変数 hp と同じHPの魔物がいる道
+function hpVariant(hp) { return Object.assign(corr('#S.' + hp + '.G#'), {
+  vars: {
+    hp
+  }
+}); }
+
