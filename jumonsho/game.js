@@ -761,3 +761,52 @@ const Board = {
   ,fall(delay) { this.fallT0 = performance.now() + (delay || 0); }
 };
 
+// ---------- 構文の色分け ----------
+// 呪文書の色分け。命令・キーワード・文字列・数・「を」をそれぞれ別の色で表示する
+const CMD_HL = [
+  '右を向く'
+  ,'左を向く'
+  ,'進む'
+  ,'攻撃する'
+  ,'前が壁'
+  ,'右が壁'
+  ,'左が壁'
+  ,'前に魔物がいる'
+  ,'ゴールにいる'
+  ,'表示する'
+  ,'要素数'
+  ,'整数'
+];
+const KW_HL = [
+  '関数'
+  ,'返す'
+  ,'そうでなくもし'
+  ,'そうでなければ'
+  ,'増やしながら'
+  ,'減らしながら'
+  ,'繰り返す'
+  ,'もし'
+  ,'ならば'
+  ,'かつ'
+  ,'または'
+  ,'でない'
+  ,'から'
+  ,'まで'
+  ,'ずつ'
+  ,'の間'
+];
+const HL_RE = new RegExp('("[^"]*"?)|(' + CMD_HL.join('|') + ')(?=\\s*[(（])|(' + KW_HL.join('|') + ')|((?<![A-Za-z_0-9])[0-9]+(?:\\.[0-9]+)?)|((?<=\\s)を(?=\\s))', 'g');
+// 1行の文字列を、色分けした HTML にする
+function hlSeg(t) {
+  let html = '', last = 0, m;
+  HL_RE.lastIndex = 0;
+  while ((m = HL_RE.exec(t))) {
+    if (!m[0]) { HL_RE.lastIndex++; continue; }
+    html += esc(t.slice(last, m.index));
+    const cls = m[1] ? 'c-str' : m[2] ? 'c-cmd' : m[4] ? 'c-num' : 'c-kw';
+    html += '<span class="' + cls + '">' + esc(m[0]) + '</span>';
+    last = m.index + m[0].length;
+  }
+  return html + esc(t.slice(last));
+}
+
