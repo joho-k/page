@@ -1130,3 +1130,38 @@ const blankKeys = st => Object.keys(st.blanks);
 // 空欄を、選んだ選択肢で埋めた呪文書を作る（まだ選んでいない空欄は □）
 function fillCode(st, picks) { return st.code.replace(BLANK_RE, (m, k) => picks[k] != null ? st.blanks[k].opts[picks[k]] : '□'); }
 
+// 1つのマップを実行するランナー。step() を呼ぶたびに1行進め、何が起きたか（ev）を返す。
+// 行・変数・勇者の位置と向き・魔物のHP・表示した数がすべて前と同じ状態に戻ったら、
+// その先も同じことを繰り返すだけなので、無限ループとして止める。
+function makeRunner(st, vi, src) {
+  const v = st.variants[vi], prog = Lang.parse(src), w = new World(v);
+  const ctx = {
+    vars: JSON.parse(JSON.stringify(v.vars || {}))
+    ,fns: makeFns(w)
+    ,steps: 0
+    ,maxSteps: 3000
+  };
+  const gen = Lang.exec(prog, ctx), seen = new Set();
+  return {
+    w
+    ,ctx
+    ,v
+    ,step() {
+      const r = gen.next();
+      if (r.done) return {
+        done: true
+      };
+      const key = r.value.line + '|' + JSON.stringify(ctx.vars) + '|' + (ctx.depth ? JSON.stringify(ctx.scope) + ctx.depth : '') + '|' + w.r + ',' + w.c + ',' + w.d + '|' + w.sig() + '|' + w.output.length;
+      if (seen.has(key)) throw new Lang.SpellError('同じ動きが終わらずに繰り返されている（無限ループ）。条件を見直そう', r.value.line);
+      seen.add(key);
+      const ev = w.ev; w.ev = null;
+      return {
+        done: false
+        ,line: r.value.line
+        ,ev
+        ,loopEnd: r.value.loopEnd
+        ,branch: r.value.branch
+      };
+    }
+  };
+}
