@@ -1092,3 +1092,41 @@ function checkGoal(st, v, w) {
   }
   return null;
 }
+// =====================================================================
+//  ステージの仕組み
+// =====================================================================
+// ステージの後処理。作品のデータ（stages.js）の最後で prepareStages(STAGES) を呼ぶ。
+//  ・fixed の空欄は答えで埋め、残りの空欄を ア・イ… の順に付け直す
+//  ・マップのスタートの後ろとゴールの先を崖にする（openEnds）
+//  ・変数の欄を何行ぶん空けるか（varRows）を決める：配列を使うなら 2、変数を使うなら 1、使わなければ 0
+//  ・ステージの番号（id、0 から）をつける。進み具合の保存や URL（#stage-番号）に使う
+function prepareStages(stages) {
+  for (const st of stages) {
+    for (const k of st.fixed || []) { st.code = st.code.split('{' + k + '}').join(st.blanks[k].opts[st.blanks[k].ans]); delete st.blanks[k]; }
+    const ks = Object.keys(st.blanks), NAMES = [
+      'ア'
+      ,'イ'
+      ,'ウ'
+    ], nb = {};
+    ks.forEach((k, i) => { st.code = st.code.split('{' + k + '}').join('{#' + i + '}'); nb[NAMES[i]] = st.blanks[k]; });
+    st.code = st.code.replace(/\{#(\d)\}/g, (m, i) => '{' + NAMES[+i] + '}');
+    st.blanks = nb;
+    st.variants.forEach(openEnds);
+    st.varRows = st.variants.some(v => v.vars && Object.values(v.vars).some(Array.isArray)) || /\[/.test(st.code) ? 2 : (/ = |から/.test(st.code) || st.variants.some(v => v.vars) ? 1 : 0);
+  }
+  stages.forEach((st, i) => { st.id = i; });
+}
+// マップにいる魔物の数と、HP の合計
+function gemCount(v) { return v.map.join('').replace(/[^1-9]/g, '').length; }
+function hpSum(v) { return v.map.join('').replace(/[^1-9]/g, '').split('').reduce((s, d) => s + +d, 0); }
+// 最後の章か（その作品の CHAPTERS の最後）
+const isLastChapter = ch => ch === CHAPTERS.length - 1;
+// ステージの表示名：「2-3」や、最後の章なら「FINAL-1」
+const stageLabel = st => { const list = STAGES.filter(s => s.ch === st.ch); return (isLastChapter(st.ch) ? 'FINAL' : st.ch) + '-' + (list.indexOf(st) + 1); };
+
+// 呪文書の中の空欄 {ア} を見つける正規表現
+const BLANK_RE = /\{(ア|イ|ウ|エ)\}/g;
+const blankKeys = st => Object.keys(st.blanks);
+// 空欄を、選んだ選択肢で埋めた呪文書を作る（まだ選んでいない空欄は □）
+function fillCode(st, picks) { return st.code.replace(BLANK_RE, (m, k) => picks[k] != null ? st.blanks[k].opts[picks[k]] : '□'); }
+
