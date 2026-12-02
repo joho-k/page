@@ -113,6 +113,76 @@ const Lang = (() => {
     return String(v);
   }
 
+  // ---------- 字句解析 ----------
+  // 1行の文字列をトークンの列に分ける。トークンは { t: 種類, v: 中身 } の形で、種類は次の5つ：
+  //   num（数）・str（文字列）・op（記号）・id（名前）・kw（かつ・または などのキーワード）
+  function lex(s, line) {
+    const t = []; let i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      // 空白は読み飛ばす
+      if (ch === ' ' || ch === '\t') { i++; continue; }
+      // 数（整数・小数）
+      if (/[0-9]/.test(ch)) {
+        const m = /^[0-9]+(?:\.[0-9]+)?/.exec(s.slice(i));
+        t.push({
+          t: 'num'
+          ,v: parseFloat(m[0])
+        }); i += m[0].length; continue;
+      }
+      // 文字列："…" または「…」
+      if (ch === '"' || ch === '「') {
+        const close = ch === '"' ? '"' : '」';
+        const j = s.indexOf(close, i + 1);
+        if (j < 0) throw new SpellError('文字列を閉じる ' + close + ' がありません', line);
+        t.push({
+          t: 'str'
+          ,v: s.slice(i + 1, j)
+        }); i = j + 1; continue;
+      }
+      // 2文字の記号（** == != >= <=）。!= は ≠、>= は ≧ のように1文字の記号にそろえる
+      const two = s.substr(i, 2);
+      const TWO = {
+        '**': '**'
+        ,'==': '=='
+        ,'!=': '≠'
+        ,'>=': '≧'
+        ,'<=': '≦'
+      };
+      if (TWO[two]) { t.push({
+        t: 'op'
+        ,v: TWO[two]
+      }); i += 2; continue; }
+      // 1文字の記号とかっこ。× → *、≥ → ≧、、 → , のように読みかえる
+      if ('+-*×/÷%=≠><≧≦≥≤()[],、'.includes(ch)) {
+        let v = ch;
+        if (v === '×') v = '*'; if (v === '≥') v = '≧'; if (v === '≤') v = '≦'; if (v === '、') v = ',';
+        t.push({
+          t: 'op'
+          ,v
+        }); i++; continue;
+      }
+      // 名前。かつ・または などのキーワードなら kw として扱う
+      if (ID_START.test(ch)) {
+        let j = i + 1;
+        while (j < s.length && ID_CHAR.test(s[j])) j++;
+        const w = s.slice(i, j);
+        if (KW[w]) t.push({
+          t: 'kw'
+          ,v: KW[w]
+        }); else t.push({
+          t: 'id'
+          ,v: w
+        });
+        i = j; continue;
+      }
+      throw new SpellError('使えない文字「' + ch + '」があります', line);
+    }
+    return t;
+  }
+  // トークンを、エラーメッセージ用に元の書き方へ戻す
+  const tokDisp = t => t.t === 'kw' ? KW_DISP[t.v] : t.t === 'str' ? '"' + t.v + '"' : String(t.v);
+
   // 外から使うもの
   return {
     parse
