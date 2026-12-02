@@ -1805,3 +1805,28 @@ function go(i) {
   const h = '#stage-' + i;
   if (location.hash !== h) location.hash = h; else openStage(i);
 }
+// ステージ i を開く。クリア済みのステージでも、空欄は空にしてはじめる。
+// まだクリアしていないステージにチュートリアルがあれば、自動で始める
+function openStage(i) {
+  const st = STAGES[i];
+  if (Coach.on) Coach.end();
+  R.running = false; R.finished = false; R.runner = null; R.results = [];
+  S.st = st; S.vi = 0; S.hintsShown = 0; S.hintUsed = false; S.failed = false;
+  S.speed = S.prog.speed != null ? S.prog.speed : 2;
+  S.picks = {}; // 解き直すときも空欄から
+  S.cur = blankKeys(st).find(k => S.picks[k] == null) || blankKeys(st)[0];
+  Ed.cur = 0; Ed.err = 0;
+  $('viewSelect').hidden = true; $('viewPlay').hidden = false;
+  $('stEyebrow').textContent = stageLabel(st) + ' ・ ' + CHAPTERS[st.ch].name;
+  $('stTitle').textContent = st.title;
+  $('brief').textContent = st.brief;
+  renderTabs();
+  showVariant(0);
+  setStatus('');
+  setMsg('<b>ミッション</b> ' + esc(st.brief), 'info');
+  $('codeView').scrollTop = 0; $('codeView').scrollLeft = 0;
+  fit();
+  if (st.tut) S.speed = 1;
+  renderButtons();
+  if (st.coach && !cleared(st.id)) setTimeout(() => { if (S.st === st) Coach.start(st); }, 80);
+}
