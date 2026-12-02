@@ -183,6 +183,169 @@ const Lang = (() => {
   // トークンを、エラーメッセージ用に元の書き方へ戻す
   const tokDisp = t => t.t === 'kw' ? KW_DISP[t.v] : t.t === 'str' ? '"' + t.v + '"' : String(t.v);
 
+  // ---------- 式の構文解析 ----------
+  // トークンの列を「式の木」にする（再帰下降法）。
+  // 優先順位の低いものから順に関数を分けていて、上の関数が下の関数を呼ぶ：
+  //   または → かつ → でない → 比較（== != > < >= <=）→ + - → * / ÷ % → 符号の - → ** → 添字 [ ] → 値
+  // 木の節は { k: 種類, … } の形。例：「x + 1 > 3」→ { k:'bin', op:'>', a:{ k:'bin', op:'+', … }, b:{ k:'lit', v:3 } }
+  function parseTokens(tokens, line) {
+    let p = 0;
+    const fail = m => { throw new SpellError(m, line); };
+    const isOp = v => tokens[p] && tokens[p].t === 'op' && tokens[p].v === v;
+    const isKw = v => tokens[p] && tokens[p].t === 'kw' && tokens[p].v === v;
+    const expect = v => { if (!isOp(v)) fail('「' + v + '」が足りません'); p++; };
+    function or() { let a = and(); while (isKw('or')) { p++; a = {
+      k: 'or'
+      ,a
+      ,b: and()
+    }; } return a; }
+    function and() { let a = not(); while (isKw('and')) { p++; a = {
+      k: 'and'
+      ,a
+      ,b: not()
+    }; } return a; }
+    function not() { let a = cmp(); while (isKw('not')) { p++; a = {
+      k: 'not'
+      ,a
+    }; } return a; }
+    // 比較は1つの式に1回だけ。条件の中の「=」1つは、== の書き間違いとして知らせる。
+    // 木の中では「等しい」を '=' で表す（代入は文の構文解析で別に扱うので、混ざらない）
+    function cmp() {
+      const a = add(); const t = tokens[p];
+      if (t && t.t === 'op' && t.v === '=') fail('条件で「等しい」を調べるときは「==」を使います（「=」1つは代入の意味）');
+      if (t && t.t === 'op' && [
+        '=='
+        ,'≠'
+        ,'>'
+        ,'<'
+        ,'≧'
+        ,'≦'
+      ].includes(t.v)) { p++; return {
+        k: 'bin'
+        ,op: t.v === '==' ? '=' : t.v
+        ,a
+        ,b: add()
+      }; }
+      return a;
+    }
+    function add() { let a = mul(); while (isOp('+') || isOp('-')) { const op = tokens[p++].v; a = {
+      k: 'bin'
+      ,op
+      ,a
+      ,b: mul()
+    }; } return a; }
+    function mul() { let a = unary(); while (isOp('*') || isOp('/') || isOp('÷') || isOp('%')) { const op = tokens[p++].v; a = {
+      k: 'bin'
+      ,op
+      ,a
+      ,b: unary()
+    }; } return a; }
+    // 符号：-x や +x
+    function unary() { if (isOp('-')) { p++; return {
+      k: 'neg'
+      ,a: unary()
+    }; } if (isOp('+')) { p++; return unary(); } return pow(); }
+    // べき乗 **。右から計算する（2 ** 3 ** 2 は 2 ** 9）
+    function pow() { const a = postfix(); if (isOp('**')) { p++; return {
+      k: 'bin'
+      ,op: '**'
+      ,a
+      ,b: unary()
+    }; } return a; }
+    // 添字：Teki[1] や A[i][j] のように続けて書ける
+    function postfix() { let a = primary(); while (isOp('[')) { p++; const index = or(); expect(']'); a = {
+      k: 'idx'
+      ,obj: a
+      ,index
+    }; } return a; }
+    // いちばん小さい単位：数・文字列・真偽・変数・関数の呼び出し・( 式 )・[ 配列 ]
+    function primary() {
+      const t = tokens[p];
+      if (!t) fail('式が途中で終わっています');
+      p++;
+      if (t.t === 'num' || t.t === 'str') return {
+        k: 'lit'
+        ,v: t.v
+      };
+      if (t.t === 'kw' && t.v === 'true') return {
+        k: 'lit'
+        ,v: true
+      };
+      if (t.t === 'kw' && t.v === 'false') return {
+        k: 'lit'
+        ,v: false
+      };
+      if (t.t === 'id') {
+        if (isOp('(')) {
+          // 知らない命令の名前なら、似た命令があれば教える
+          if (!FN_SET.has(t.v) && !USER.has(t.v)) {
+            const alt = ALIASES[t.v];
+            fail('「' + t.v + '」という命令はありません' + (alt ? '。もしかして ' + alt + '() ？' : '。早見表の命令一覧を確認しましょう'));
+          }
+          p++; const args = [];
+          if (!isOp(')')) { args.push(or()); while (isOp(',')) { p++; args.push(or()); } }
+          expect(')');
+          return {
+            k: 'call'
+            ,name: t.v
+            ,args
+          };
+        }
+        return {
+          k: 'var'
+          ,name: t.v
+        };
+      }
+      if (t.t === 'op' && t.v === '(') { const e = or(); expect(')'); return e; }
+      if (t.t === 'op' && t.v === '[') {
+        const items = [];
+        if (!isOp(']')) { items.push(or()); while (isOp(',')) { p++; items.push(or()); } }
+        expect(']');
+        return {
+          k: 'arr'
+          ,items
+        };
+      }
+      fail('「' + tokDisp(t) + '」の位置がおかしいです');
+    }
+    if (!tokens.length) fail('式がありません');
+    const e = or();
+    // 式を読み終えたのにトークンが残っていたら、書き方の誤り
+    if (p < tokens.length) {
+      const t = tokens[p];
+      if (t.t === 'op' && (t.v === '=' || t.v === '==')) fail('「=」や「==」の使い方を確かめましょう（代入は =、等しいかどうかは ==）');
+      fail('「' + tokDisp(t) + '」のあたりの書き方を確認しましょう（スペースや演算子が抜けていませんか？）');
+    }
+    return e;
+  }
+  // 文字列 → 式の木（字句解析と式の構文解析をまとめて行う）
+  const E = (s, line) => parseTokens(lex(s, line), line);
+
+  // かっこの外にある「,」でトークンの列を区切る（a = 1, b = 2 のように並べた代入のため）
+  function splitTop(tokens) {
+    const parts = [
+      []
+    ]; let d = 0;
+    for (const t of tokens) {
+      if (t.t === 'op' && (t.v === '(' || t.v === '[')) d++;
+      if (t.t === 'op' && (t.v === ')' || t.v === ']')) d--;
+      if (d === 0 && t.t === 'op' && t.v === ',') { parts.push([]); continue; }
+      parts[parts.length - 1].push(t);
+    }
+    return parts;
+  }
+  // かっこの外にある「=」の位置を返す。なければ -1（その行が代入文かどうかの判定に使う）
+  function topEq(tokens) {
+    let d = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.t === 'op' && (t.v === '(' || t.v === '[')) d++;
+      if (t.t === 'op' && (t.v === ')' || t.v === ']')) d--;
+      if (d === 0 && t.t === 'op' && t.v === '=') return i;
+    }
+    return -1;
+  }
+
   // 外から使うもの
   return {
     parse
