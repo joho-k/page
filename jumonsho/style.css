@@ -1,0 +1,47 @@
+/* 呪文書の勇者：画面のスタイル */
+/* 画面はページをスクロールさせない1画面。
+   スマホ：盤面・メッセージ・呪文書・解答群・ボタンを縦に並べる。
+   PC（横向き）：左に盤面、右に呪文書と解答群。
+   夜空の青を基調にした8ビット風のRPGで、文字はすべてドット風のフォント。 */
+/* 色・フォント。--cfs は呪文書の文字の大きさで、画面に収まるように game.js の fit() が決める */
+:root {
+  --bg: #14112b;
+  --panel: #1e1940;
+  --panel-2: #2a2358;
+  --line: #4a3f8f;
+  --ink: #f3eedc;
+  --muted: #a7a1d1;
+  --faint: #6a63a3;
+  --accent: #ff6b4a;
+  --accent-dk: #a63a22;
+  --gold: #ffcc3d;
+  --teal: #41d6be;
+  --danger: #ff5470;
+  --ok: #6be38f;
+  --code-bg: #0f0c22;
+  --shadow: #07051a;
+  --f-dot: 'DotGothic16', 'MS Gothic', 'Osaka-Mono', monospace;
+  --cfs: 15px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+/* hidden 属性の要素は、display の指定より優先して隠す */
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body {
+  margin: 0;
+  font-family: var(--f-dot); font-size: 14px; line-height: 1.6;
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+  background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size: 6px 6px;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: none;
+}
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.app { height: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; padding-block: 8px; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
