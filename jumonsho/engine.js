@@ -959,3 +959,37 @@ function hpVariant(hp) { return Object.assign(corr('#S.' + hp + '.G#'), {
   }
 }); }
 
+// スタートの後ろと、ゴールの先にある外側の壁を崖（O）に変える。崖に進むと落ちる。
+// ゴールの先が崖になったときは、その向きを exitDir に入れておく
+function openEnds(v) {
+  const m = v.map.map(s => s.split('')), R = m.length, Cn = m[0].length;
+  const at = (r, c) => (m[r] && m[r][c]) || '#';
+  const border = (r, c) => r === 0 || c === 0 || r === R - 1 || c === Cn - 1;
+  let S = null, G = null;
+  m.forEach((row, r) => row.forEach((ch, c) => { if (ch === 'S') S = [
+    r
+    ,c
+  ]; if (ch === 'G') G = [
+    r
+    ,c
+  ]; }));
+  if (S) { const b = [
+    S[0] - DIRS[v.dir][0]
+    ,S[1] - DIRS[v.dir][1]
+  ]; if (at(...b) === '#' && border(...b)) m[b[0]][b[1]] = 'O'; }
+  if (G) {
+    const nb = DIRS.map((d, i) => [
+      i
+      ,at(G[0] + d[0], G[1] + d[1])
+    ]).filter(([, ch]) => ch !== '#' && ch !== '-' && ch !== 'O');
+    if (nb.length === 1) {
+      const d = DIRS[(nb[0][0] + 2) % 4], b = [
+        G[0] + d[0]
+        ,G[1] + d[1]
+      ];
+      if (at(...b) === '#' && border(...b)) { m[b[0]][b[1]] = 'O'; v.exitDir = (nb[0][0] + 2) % 4; }
+    }
+  }
+  v.map = m.map(r => r.join(''));
+  return v;
+}
