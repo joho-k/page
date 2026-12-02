@@ -821,3 +821,129 @@ const chapterUnlocked = ch => unlocked(STAGES.find(s => s.ch === ch).id);
 // 遊べるステージがある、いちばん先の章
 function maxChapter() { let m = 1; for (const st of STAGES) if (unlocked(st.id)) m = Math.max(m, st.ch); return m; }
 
+// ---------- 呪文書（コード）と解答群 ----------
+// 呪文書で印をつけている行（cur：実行中の行、err：エラーの行。0 は印なし）
+const Ed = {
+  cur: 0
+  ,err: 0
+};
+// 空欄 k の選択肢のうち、いちばん長いもの（画面の大きさを決めるときに使う）
+function longestOpt(k) { return S.st.blanks[k].opts.reduce((a, o) => o.length > a.length ? o : a, ''); }
+// 空欄のボタン。選んだ選択肢を中に表示する（longest のときは、いちばん長い選択肢を入れて幅をはかる）
+function blankHtml(k, longest) {
+  const b = S.st.blanks[k], p = S.picks[k];
+  const txt = longest ? longestOpt(k) : (p != null ? b.opts[p] : null);
+  const sel = k === S.cur ? ' sel' : '';
+  if (txt == null) return '<button class="blank empty' + sel + '" data-k="' + k + '" aria-label="空欄' + k + '"><span class="k">' + k + '</span></button>';
+  return '<button class="blank' + sel + '" data-k="' + k + '" aria-label="空欄' + k + '"><span class="k">' + k + '</span><span>' + hlSeg(txt) + '</span></button>';
+}
+// 呪文書を表示する。1行ずつ、行番号・字下げの縦線・中身（空欄はボタン）を並べる。
+// 字下げ1段（空白2つ）ごとに縦線を1本引き、ブロックの最後の行では線の下を折り曲げる（共通テストの ⎿ の形）
+function renderCode(longest) {
+  const lines = S.st.code.split('\n');
+  const inds = lines.map(l => /^ */.exec(l)[0].length / 2);
+  const cv = $('codeView'), sl = cv.scrollLeft;
+  cv.innerHTML = '<div class="code-in">' + lines.map((l, i) => {
+    const lv = inds[i], nx = i + 1 < lines.length ? inds[i + 1] : 0;
+    let bars = '';
+    for (let k = 0; k < lv; k++) bars += '<span class="ib' + (nx <= k ? ' end' : '') + '"></span>';
+    const text = l.slice(lv * 2);
+    let out = '', last = 0;
+    text.replace(BLANK_RE, (m, k, off) => { out += hlSeg(text.slice(last, off)) + blankHtml(k, longest); last = off + m.length; return m; });
+    out += hlSeg(text.slice(last));
+    return '<div class="row" data-line="' + (i + 1) + '"><span class="ln">' + (i + 1) + '</span>' + bars + '<span class="txt">' + out + '</span></div>';
+  }).join('') + '</div>';
+  cv.scrollLeft = sl;
+  markLine(Ed.cur, Ed.err);
+  if (!longest) updateScrollNote();
+}
+// 呪文書が枠からはみ出しているときは「スクロールできます」と知らせる
+function updateScrollNote() {
+  const cv = $('codeView'), n = $('scrollNote');
+  const h = cv.scrollWidth > cv.clientWidth + 2, v = cv.scrollHeight > cv.clientHeight + 2;
+  n.hidden = !(h || v);
+  n.textContent = h && v ? '呪文書は上下・左右にスクロールできます' : h ? '呪文書は左右にスクロールできます' : '呪文書は上下にスクロールできます';
+}
+// いちばん端までスクロールしたら、知らせの文を変える
+$('codeView').addEventListener('scroll', () => {
+  const cv = $('codeView'), n = $('scrollNote');
+  if (!n.hidden && cv.scrollLeft + cv.clientWidth >= cv.scrollWidth - 2 && cv.scrollTop + cv.clientHeight >= cv.scrollHeight - 2) n.textContent = 'スクロールで全体が見られます';
+});
+const MARK = [
+  '0'
+  ,'1'
+  ,'2'
+  ,'3'
+  ,'4'
+  ,'5'
+];
+// 解答群を表示する。空欄が2つ以上あれば、上に空欄の切り替えボタンを出す
+function renderChoices(forKey) {
+  const st = S.st, k = forKey || S.cur, b = st.blanks[k], keys = blankKeys(st);
+  $('chTitle').innerHTML = '空欄<span class="k">' + k + '</span>の解答群';
+  $('chNav').innerHTML = keys.length > 1 ? keys.map(x => '<button data-k="' + x + '" class="' + (x === S.cur ? 'cur ' : '') + (S.picks[x] != null ? 'done' : '') + '" aria-label="空欄' + x + 'へ">' + x + '</button>').join('') : '';
+  $('opts').innerHTML = b.opts.map((o, i) => '<button class="opt' + (S.picks[k] === i ? ' on' : '') + '" data-i="' + i + '"><span class="mk">' + MARK[i] + '</span><code>' + hlSeg(o) + '</code></button>').join('');
+  // 選択肢の文字が欄に入りきらなければ1列にする（「…」で切らない）
+  const box = $('opts'); box.classList.remove('one');
+  if ([
+    ...box.querySelectorAll('.opt code')
+  ].some(c => c.scrollWidth > c.clientWidth + 1)) box.classList.add('one');
+}
+// 実行中の行・エラーの行に印をつけ、見えていなければそこまでスクロールする
+function markLine(cur, err) {
+  Ed.cur = cur || 0; Ed.err = err || 0;
+  const cv = $('codeView');
+  let target = null;
+  for (const row of cv.querySelectorAll('.row')) {
+    const n = +row.dataset.line;
+    row.classList.toggle('err', n === Ed.err);
+    row.classList.toggle('cur', n === Ed.cur && n !== Ed.err);
+    if (n === (Ed.err || Ed.cur)) target = row;
+  }
+  if (target) revealInCode(target);
+}
+// 呪文書の中の要素が見えていなければ、その位置までスクロールする
+function revealInCode(el) {
+  const cv = $('codeView');
+  if (!cv.contains(el)) return;
+  const r = el.getBoundingClientRect(), c = cv.getBoundingClientRect();
+  if (r.top < c.top + 2 || r.bottom > c.bottom - 2) cv.scrollTop += r.top - c.top - (c.height - r.height) / 2;
+  if (r.left < c.left || r.right > c.right) cv.scrollLeft += r.left - c.left - 8;
+}
+// from 行から to 行までを枠で囲む（繰り返しの終了・条件分岐の知らせのとき）。
+// kind：'loop' 繰り返し、'yes' 条件が成り立った、'no' 成り立たなかった。from が 0 なら枠を消す
+function markLoop(from, to, kind) {
+  for (const row of $('codeView').querySelectorAll('.row')) {
+    const n = +row.dataset.line, on = !!from && n >= from && n <= to;
+    row.classList.toggle('bx', on); row.classList.toggle('top', on && n === from); row.classList.toggle('bot', on && n === to);
+    row.classList.toggle('yes', on && kind === 'yes'); row.classList.toggle('no', on && kind === 'no');
+  }
+}
+// 空欄 k を選ぶ
+function selectBlank(k) {
+  S.cur = k; renderCode(); renderChoices();
+  Coach.notify('blank');
+}
+// 解答群の i 番目を、選んでいる空欄に入れる。選択肢は消さず、何度でも選び直せる。
+// 入れたら、まだ埋まっていない次の空欄へ移る
+function pick(i) {
+  const st = S.st, k = S.cur;
+  if (i >= st.blanks[k].opts.length) return;
+  Sfx.ensure();
+  S.picks[k] = i;
+  S.prog.picks[st.id] = Object.assign({}, S.picks); persist();
+  if (R.running || R.finished) stopRun(true);
+  Sfx.play('turn');
+  const keys = blankKeys(st), idx = keys.indexOf(k);
+  const nextEmpty = keys.slice(idx + 1).concat(keys.slice(0, idx)).find(x => S.picks[x] == null);
+  if (nextEmpty) S.cur = nextEmpty;
+  Ed.err = 0;
+  renderCode(); renderChoices();
+  if (nextEmpty) setMsg('つぎは空欄 <b>' + nextEmpty + '</b> を選ぼう。', 'info');
+  else setMsg('空欄がすべて埋まった。「実行」で確かめよう。', 'info');
+  Coach.notify('pick');
+}
+$('codeView').addEventListener('click', e => { const b = e.target.closest('.blank'); if (b) selectBlank(b.dataset.k); });
+$('chNav').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) selectBlank(b.dataset.k); });
+$('opts').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) pick(+b.dataset.i); });
+
