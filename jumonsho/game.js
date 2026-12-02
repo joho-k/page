@@ -810,3 +810,14 @@ function hlSeg(t) {
   return html + esc(t.slice(last));
 }
 
+// ---------- 進行状況 ----------
+// クリアしたか（★が1つ以上）
+const cleared = id => (S.prog.stars[id] || 0) > 0;
+const ALL_OPEN = false; // true にすると、すべてのステージを最初から選べる（確認用）
+// 遊べるか：最初のステージか、1つ前のステージをクリアしていれば遊べる
+const unlocked = id => ALL_OPEN || id === 0 || cleared(id - 1);
+// 章の最初のステージが遊べるなら、その章は開いている
+const chapterUnlocked = ch => unlocked(STAGES.find(s => s.ch === ch).id);
+// 遊べるステージがある、いちばん先の章
+function maxChapter() { let m = 1; for (const st of STAGES) if (unlocked(st.id)) m = Math.max(m, st.ch); return m; }
+
