@@ -1272,3 +1272,73 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ---------- モーダル ----------
+// ダイアログ（クリア・ヒント・呪文の一覧・音のタイミング調整）が開いているか／すべて閉じる
+const anyModal = () => !$('clearModal').hidden || !$('hintModal').hidden || !$('refModal').hidden || !$('avModal').hidden;
+function closeModals() { [
+  'clearModal'
+  ,'hintModal'
+  ,'refModal'
+].forEach(id => $(id).hidden = true); closeAv(); }
+// ステージクリアのダイアログ。★は3つ：すべてのマップを突破・一度も失敗しない・ヒントを見ない。
+// 前より多く★をとったときだけ記録を更新する。章の最後なら、次の章が開いたことも知らせる
+function stageClear() {
+  const st = S.st, idx = st.id, last = idx >= STAGES.length - 1;
+  const wasNew = !cleared(st.id);
+  const got = [
+    true
+    ,!S.failed
+    ,!S.hintUsed
+  ];
+  const n = got.filter(Boolean).length;
+  if (n > (S.prog.stars[st.id] || 0)) S.prog.stars[st.id] = n;
+  persist();
+  Sfx.play('clear');
+  // とれた星は ★、とれなかった星は ☆ で表す（どの条件の星かは、左から下の一覧と同じ順）
+  $('bigStars').innerHTML = got.map(g => '<span class="' + (g ? 'on' : '') + '">' + (g ? '★' : '☆') + '</span>').join('');
+  $('starList').innerHTML = [
+    '<li class="on">すべてのマップを突破</li>'
+    ,'<li class="' + (got[1] ? 'on' : '') + '">一度も失敗せずにクリア</li>'
+    ,'<li class="' + (got[2] ? 'on' : '') + '">ヒントを見ずにクリア</li>'
+  ].join('');
+  $('clearPoint').textContent = st.point;
+  const next = STAGES[idx + 1];
+  const chEnd = !next || next.ch !== st.ch;
+  $('clearTitle').textContent = last ? GAME.lastTitle : chEnd ? 'CHAPTER CLEAR!' : 'STAGE CLEAR!';
+  const rp = st.report, outs = R.runner ? R.runner.w.output : [], lastOut = outs.length ? outs[outs.length - 1] : '';
+  $('clearStory').textContent = rp ? rp.who + '「「' + lastOut + '」…うむ、たしかに聞いたぞ！ よくやった、勇者よ！」' + (last ? '　' + GAME.endingAfterReport : '') : last ? GAME.ending : chEnd ? CHAPTERS[st.ch].name + 'を突破した！' : '';
+  $('clearStory').hidden = !$('clearStory').textContent;
+  const un = $('clearUnlock');
+  if (wasNew && next && next.ch !== st.ch) { un.hidden = false; un.textContent = '新しい地方「' + CHAPTERS[next.ch].name + '」へ行けるようになった！ 新しい呪文「' + CHAPTERS[next.ch].skill + '」を覚えにいこう'; }
+  else un.hidden = true;
+  $('nextBtn').hidden = last;
+  $('clearModal').hidden = false;
+  (last ? $('toListBtn') : $('nextBtn')).focus();
+}
+$('againBtn').addEventListener('click', () => { closeModals(); stopRun(true); });
+$('nextBtn').addEventListener('click', () => { closeModals(); go(S.st.id + 1); });
+$('toListBtn').addEventListener('click', () => { closeModals(); showSelect(); });
+for (const id of [
+  'clearModal'
+  ,'hintModal'
+  ,'refModal'
+]) $(id).addEventListener('click', e => { if (e.target === $(id) && id !== 'clearModal') $(id).hidden = true; });
+
+// ヒントのダイアログ。ヒントは1つずつ開き、1つでも見ると「ヒントを見ずにクリア」の★はもらえない
+function renderHint() {
+  const st = S.st;
+  $('hintBrief').textContent = st.brief;
+  $('hintTitle').textContent = st.learn.title;
+  $('hintLearn').textContent = st.learn.text;
+  let h = '';
+  for (let i = 0; i < S.hintsShown; i++) h += '<div class="hint-box"><span class="eyebrow">ヒント ' + (i + 1) + '</span>' + esc(st.hints[i]) + '</div>';
+  if (S.hintsShown < st.hints.length) h += '<div style="margin-top:10px"><button class="btn small" id="showHint">ヒント ' + (S.hintsShown + 1) + ' を見る</button></div>';
+  if (!S.hintUsed) h += '<p class="note-sm">ヒントを見ると「ヒントを見ずにクリア」の★はもらえない。上の説明は自由に読める。</p>';
+  $('hintList').innerHTML = h;
+  $('replayBtn').hidden = !st.coach;
+  const b = $('showHint');
+  if (b) b.addEventListener('click', () => { S.hintsShown++; S.hintUsed = true; renderHint(); });
+}
+$('hintBtn').addEventListener('click', () => { renderHint(); $('hintModal').hidden = false; $('hintClose').focus(); });
+$('hintClose').addEventListener('click', () => { $('hintModal').hidden = true; });
+$('replayBtn').addEventListener('click', () => { $('hintModal').hidden = true; Coach.start(S.st, true); });
