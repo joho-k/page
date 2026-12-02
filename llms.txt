@@ -10,6 +10,7 @@
 - [実プロ](https://joho-kyoshitsu.com/dncl/index.html): 実際にプログラムを動かしながら学べる情報I対応のプログラミング教材。
 - [実プロ問題集](https://joho-kyoshitsu.com/dncl/question.html): 情報Iの内容に沿ったプログラミング課題を実行して解く演習。
 - [共テプロトレ](https://joho-kyoshitsu.com/dncl-scratch/index.html): 高校「情報I」のプログラミングを、解説動画で理解して、その場で動かして練習できる教材。変数と代入・条件分岐・繰り返し・配列を単元別にしぼりこめる練習問題集（DNCL 穴埋め）も同じページにある。
+- [呪文書の勇者](https://joho-kyoshitsu.com/jumonsho/index.html): 共通テスト「情報I」のプログラム表記で、呪文書（プログラム）の空欄を埋めて勇者を動かすドット絵RPG風パズル。順次・繰り返し・条件分岐・変数・配列・関数を、全34ステージで遊びながら学べる。
 - [情報I 試作問題まとめ](https://joho-kyoshitsu.com/sisaku/index.html): 大学入学共通テスト「情報I」の試作問題リンク集。出題傾向の把握に。
 
 ## 用語の辞典（個別ページ）
