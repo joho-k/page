@@ -257,3 +257,15 @@ canvas#board { position: absolute; left: 50%; top: 50%; transform: translate(-50
 .ref code { font-family: inherit; font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
 .ref tr.lock td, .ref tr.lock th { color: #57508a; }
 
+/* ---------- チュートリアル（照らす枠と吹き出し） ---------- */
+.coach { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.spot { position: fixed; border: 3px solid var(--gold); box-shadow: 0 0 0 9999px rgba(7,5,26,.62); transition: all .25s ease; pointer-events: none; }
+.bubble { position: fixed; pointer-events: auto; width: min(340px, calc(100vw - 24px)); background: var(--ink); color: #1a1535; border: 3px solid var(--shadow); box-shadow: 5px 5px 0 var(--shadow); padding: 10px 12px; font-size: 14px; line-height: 1.55; transition: top .25s ease, left .25s ease; }
+.bubble .step { font-size: 11px; color: var(--accent-dk); letter-spacing: .1em; }
+.bubble .skill { display: block; margin: 2px 0 4px; padding: 2px 8px; background: #1a1535; color: var(--gold); font-size: 17px; text-align: center; }
+.bubble .skill.story { color: var(--ink); background: #3a2a5e; }
+.bubble p { margin: 2px 0 8px; }
+.bubble .row2 { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+.bubble .btn { font-size: 13px; padding: 4px 10px; }
+.bubble .wait { font-size: 12px; color: var(--accent-dk); }
+
