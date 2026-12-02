@@ -1031,3 +1031,48 @@ class World {
   ].join(','); }
 }
 
+// 呪文書から呼べる命令と関数。どれも (引数の配列, 行番号) を受け取る。
+// 失敗（壁にぶつかる・崖から落ちる・空振り など）は SpellError を投げて、実行をそこで止める
+function makeFns(w) {
+  const E = Lang.SpellError;
+  const noArg = (name, a, l) => { if (a.length) throw new E(name + '() のかっこの中には何も書きません', l); };
+  return {
+    // 前のマスへ進む。壁・崖・魔物があれば失敗
+    '進む': (a, l) => {
+      noArg('進む', a, l);
+      const [r, c] = w.ahead(0);
+      if (w.isWall(r, c)) { w.bumped = true; throw new E('壁にぶつかった！ 進む前に、向きと道を確かめよう', l); }
+      if (w.cell(r, c) === 'O') { const past = w.atGoal(); w.r = r; w.c = c; w.fell = true; throw new E(past ? '光の門を通り過ぎて、崖から落ちてしまった！ 門の上で止まろう' : '崖から落ちてしまった！ 進む向きを確かめよう', l); }
+      if (w.mon.has(r + ',' + c)) { w.bumped = true; throw new E('魔物に体当たりしてしまった！ 先に 攻撃する() で倒そう', l); }
+      w.r = r; w.c = c; w.moves++; w.ev = 'move';
+    }
+    ,'右を向く': (a, l) => { noArg('右を向く', a, l); w.d = (w.d + 1) % 4; w.ev = 'turn'; }
+    ,'左を向く': (a, l) => { noArg('左を向く', a, l); w.d = (w.d + 3) % 4; w.ev = 'turn'; }
+    // 前の魔物のHPを1減らし、0 になったら倒す。前に魔物がいなければ空振りで失敗
+    ,'攻撃する': (a, l) => {
+      noArg('攻撃する', a, l);
+      const [r, c] = w.ahead(0), key = r + ',' + c;
+      w.attacks++;
+      if (!w.mon.has(key)) { w.bumped = true; throw new E('前に魔物がいないのに攻撃した（空振り）！', l); }
+      const hp = w.mon.get(key) - 1;
+      w.hit = {
+        r
+        ,c
+      };
+      if (hp <= 0) { w.mon.delete(key); w.defeated++; w.ev = 'defeat'; } else { w.mon.set(key, hp); w.ev = 'attack'; }
+    }
+    // まわりを調べる関数。真か偽を返す
+    ,'前が壁': (a, l) => { noArg('前が壁', a, l); return w.isWall(...w.ahead(0)); }
+    ,'右が壁': (a, l) => { noArg('右が壁', a, l); return w.isWall(...w.ahead(1)); }
+    ,'左が壁': (a, l) => { noArg('左が壁', a, l); return w.isWall(...w.ahead(-1)); }
+    ,'前に魔物がいる': (a, l) => { noArg('前に魔物がいる', a, l); return w.monAhead(); }
+    ,'ゴールにいる': (a, l) => { noArg('ゴールにいる', a, l); return w.atGoal(); }
+    // 引数を順につなげて1つの文字列にし、勇者の吹き出しに出す
+    ,'表示する': a => { w.output.push(a.map(Lang.fmt).join('')); w.ev = 'print'; }
+    // 配列の要素の数
+    ,'要素数': (a, l) => { if (a.length !== 1 || !Array.isArray(a[0])) throw new E('要素数() のかっこには配列を1つ書きます', l); return a[0].length; }
+    // 小数点以下を切り捨てる
+    ,'整数': (a, l) => { if (a.length !== 1 || typeof a[0] !== 'number') throw new E('整数() のかっこには数を1つ書きます', l); return Math.floor(a[0]); }
+  };
+}
+
