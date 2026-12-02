@@ -995,3 +995,88 @@ function fit() {
 // 盤面の枠の大きさが変わったら、マスの大きさを決め直す
 if (window.ResizeObserver) new ResizeObserver(() => { if (Board.w && !$('viewPlay').hidden) Board.layout(); }).observe($('boardArea'));
 
+// ---------- 実行 ----------
+// 速さごとの、1行を実行する間隔（ミリ秒）
+const SPEEDS = [
+  0
+  ,650
+  ,320
+  ,130
+  ,0
+]; // 0 は手動（1行ずつ自分で進める）、4 は一瞬
+// 実行の状態。running：実行中　paused：一時停止中　finished：終わった　runner：makeRunner のランナー
+//   src：空欄を埋めた呪文書　vi：実行中のマップ　nextAt：次の行を実行する時刻　waiting：次のマップへ移る待ち
+//   results：マップごとの結果（true 突破・false 失敗）　prev：変数の前の値（変わった変数を光らせる）
+const R = {
+  running: false
+  ,paused: false
+  ,finished: false
+  ,runner: null
+  ,src: ''
+  ,vi: 0
+  ,nextAt: 0
+  ,waiting: false
+  ,results: []
+  ,prev: {}
+};
+// メッセージ欄に表示する。kind：info・ok・err・loop・yes・no（枠の色が変わる）
+function setMsg(html, kind) {
+  const m = $('msg'), sp = m.firstElementChild;
+  m.className = 'msg ' + (kind || 'info'); sp.innerHTML = html;
+  // 全文が入るまで文字を小さくする
+  sp.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(sp).fontSize);
+  while (sp.scrollHeight > m.clientHeight - 4 && fs > 10) { fs -= 0.5; sp.style.fontSize = fs + 'px'; }
+}
+// 盤面の右上の小さな状態表示（マップ1・一時停止中・クリア など）
+function setStatus(t) { $('status').textContent = t; }
+// 変数の欄。実行前は最初から入っている変数、実行中は今の変数の値を表示する。
+// 値が変わった変数は光らせ、関数の中では関数の変数（引数など）も並べる。表示する() の結果も出す
+function renderIO() {
+  const box = $('vars'), st = S.st;
+  box.classList.toggle('off', !st.varRows);
+  box.style.setProperty('--vr', st.varRows || 1);
+  if (!st.varRows) { box.innerHTML = ''; return; }
+  const chip = (n, x, cls) => '<span class="var ' + (cls || '') + '"><span class="n">' + esc(n) + '</span><span class="x">' + esc(x) + '</span></span>';
+  if (!R.runner) {
+    const v = st.variants[S.vi];
+    box.innerHTML = v.vars ? Object.entries(v.vars).map(([k, x]) => chip(k, Lang.fmt(x))).join('') + '<span class="none">（はじめから用意された変数）</span>' : '<span class="none">変数の中身：実行すると、ここに変数の値が表示されます</span>';
+    return;
+  }
+  const V = R.runner.ctx.vars, w = R.runner.w;
+  const keys = Object.keys(V).sort((a, b) => Array.isArray(V[a]) - Array.isArray(V[b]));
+  let h = keys.map(k => { const s = Lang.fmt(V[k]); const chg = R.prev[k] !== s && R.runner.ctx.steps > 0; R.prev[k] = s; return chip(k, s, chg ? 'chg' : ''); }).join('');
+  const ctx = R.runner.ctx;
+  if (ctx.depth && ctx.scope && ctx.scope !== V) for (const k of Object.keys(ctx.scope)) { const s = Lang.fmt(ctx.scope[k]); const pk = 'f:' + k; const chg = R.prev[pk] !== s; R.prev[pk] = s; h += chip(k + '（関数の中）', s, 'loc' + (chg ? ' chg' : '')); }
+  if (w.output.length) h += chip('表示', w.output.join(' / '), 'out');
+  box.innerHTML = h || '<span class="none">変数はまだありません</span>';
+}
+// 実行・1行ずつ・停止・速さのボタンの表示を、今の状態に合わせる（速さ 0 は「次の行」ボタンで1行ずつ進める）
+function renderButtons() {
+  const manual = S.speed === 0;
+  $('runBtn').innerHTML = R.running && manual ? '<span class="tri"></span>次の行' : R.running && R.paused ? '<span class="tri"></span>続ける' : '<span class="tri"></span>実行';
+  $('runBtn').disabled = R.running && !R.paused && !manual;
+  $('stepBtn').hidden = manual;
+  $('stopBtn').disabled = !R.running && !R.finished;
+  $('stepBtn').textContent = R.running && !R.paused ? '一時停止' : '1行ずつ';
+  $('speedBtn').textContent = manual ? '速さ 0 手動' : '速さ ' + S.speed;
+}
+// マップのタブ。マップが2つ以上あるときは、突破したら ○、失敗したら × をつける
+function renderTabs() {
+  const st = S.st;
+  $('variantTabs').innerHTML = st.variants.length > 1 ? st.variants.map((_, i) => {
+    const res = R.results[i];
+    return '<button class="tab' + (i === S.vi ? ' cur' : '') + (res === true ? ' pass' : res === false ? ' fail' : '') + '" data-i="' + i + '">マップ' + (i + 1) + '</button>';
+  }).join('') : '<span class="tab cur" style="cursor:default">マップ</span>';
+}
+$('variantTabs').addEventListener('click', e => {
+  const b = e.target.closest('.tab[data-i]'); if (!b || R.running) return;
+  stopRun(true); showVariant(+b.dataset.i);
+});
+// i 番目のマップを、実行前の状態で表示する
+function showVariant(i) {
+  S.vi = i;
+  const v = S.st.variants[i];
+  Board.set(new World(v), v, CHAPTERS[S.st.ch].theme);
+  renderTabs(); renderIO();
+}
