@@ -541,6 +541,257 @@ const Lang = (() => {
     return src.replace(/\r/g, '').split('\n').filter(t => stripComment(toHalf(t)).replace(/^[\s|｜│┃⎿└┗]+/, '').trim()).length;
   }
 
+  // ---------- 実行（1ステップごとに yield するジェネレータ） ----------
+  // 文の木を実行する。ジェネレータなので、1行実行するたびに yield で止まり、画面はそのたびに1コマ進める。
+  // yield する値：{ line: 実行した行,
+  //                 loopEnd?: 繰り返しの終了・関数から戻ったことの知らせ（{ from, to, msg }）,
+  //                 branch?: 条件分岐でどちらに進んだか・関数の呼び出しの知らせ（{ from, to, taken, msg }）}
+  // ctx.vars は変数の箱、ctx.fns は命令（makeFns で作る）、ctx.steps は実行した回数。
+  // 関数の中を実行しているあいだは、V（今使っている変数の箱）が関数用の箱に切りかわる。
+  function* exec(prog, ctx) {
+    let V = ctx.vars; const F = ctx.fns, U = prog.funcs || {};
+    ctx.scope = V; ctx.depth = 0;
+    // ジェネレータを最後まで一気に進めて、戻り値だけを受け取る（式の途中で関数を呼んだとき用）
+    const drain = g => { let r; while (!(r = g.next()).done); return r.value; };
+    // 関数の呼び出し：引数だけが入った新しい変数の箱で中身を実行する。
+    // 「〜 を返す」は RetSig を投げてくるので、それを受け止めて戻り値にする。終わったら元の箱に戻す。
+    function* callUser(name, args, line) {
+      const fn = U[name];
+      if (args.length !== fn.params.length) throw new SpellError(name + '() には引数を ' + fn.params.length + ' 個わたします', line);
+      if (ctx.depth > 20) throw new SpellError('関数の呼び出しが深くなりすぎました', line);
+      const saved = V, local = Object.create(null);
+      fn.params.forEach((p, i) => { local[p] = args[i]; });
+      V = local; ctx.scope = local; ctx.depth++; ctx.fnName = name;
+      try {
+        tick(fn.line);
+        yield {
+          line: fn.line
+          ,branch: {
+            from: fn.line
+            ,to: fn.endLine
+            ,taken: true
+            ,msg: '関数 ' + name + '(' + args.map(fmt).join(', ') + ') を呼び出す！'
+          }
+        };
+        yield* block(fn.body); return undefined;
+      }
+      catch (err) { if (err instanceof RetSig) return err.v; throw err; }
+      finally { V = saved; ctx.scope = saved; ctx.depth--; if (!ctx.depth) ctx.fnName = null; }
+    }
+    // 呪文書の中で定義した関数を呼んでいるか
+    const isUserCall = e => e && e.k === 'call' && U[e.name];
+    // 実行した回数を数え、多すぎたら止める（終わらない繰り返しへの対策）
+    const tick = line => { if (++ctx.steps > ctx.maxSteps) throw new SpellError('処理の回数が ' + ctx.maxSteps + ' 回を超えました。繰り返しが終わらなくなっていませんか？', line); };
+    // 計算に使う値が数かどうかを確かめる
+    const num = (v, line) => { if (typeof v !== 'number') throw new SpellError('数ではない値（' + fmt(v) + '）で計算しようとしました', line); return v; };
+    // 条件として使う値を、真か偽にする（数は 0 以外を真とする）
+    const truth = (v, line) => {
+      if (typeof v === 'boolean') return v;
+      if (typeof v === 'number') return v !== 0;
+      throw new SpellError('条件のところには「x > 3」や「前が壁()」のように、成り立つかどうかを調べる式を書きます', line);
+    };
+    // 式の木を計算して値を返す
+    function ev(e, line) {
+      switch (e.k) {
+        case 'lit': return e.v;
+        case 'var':
+          if (!(e.name in V)) {
+            if (ctx.depth && e.name in ctx.vars) throw new SpellError('関数の中では、外の変数「' + e.name + '」は使えません。引数でわたしましょう', line);
+            if (U[e.name]) throw new SpellError('関数を呼び出すには () をつけて「' + e.name + '()」と書きます', line);
+            const owner = Object.values(U).find(f => f.locals.has(e.name));
+            if (owner && !ctx.depth) throw new SpellError('「' + e.name + '」は関数 ' + owner.name + ' の中だけで使える変数です。外からは使えません', line);
+            throw new SpellError('変数「' + e.name + '」にはまだ値が入っていません（先に ' + e.name + ' = 0 などで値を入れましょう）', line);
+          }
+          return V[e.name];
+        case 'arr': return e.items.map(x => ev(x, line));
+        // 添字で配列の要素を取り出す。範囲の外ならエラー
+        case 'idx': {
+          const a = ev(e.obj, line), i = ev(e.index, line);
+          const nm = e.obj.k === 'var' ? e.obj.name : '配列';
+          if (!Array.isArray(a)) throw new SpellError('「' + nm + '」は配列ではないので [ ] で取り出せません', line);
+          if (typeof i !== 'number' || !Number.isInteger(i)) throw new SpellError('添字（[ ] の中）は整数にしましょう', line);
+          if (i < 0 || i >= a.length || a[i] === undefined) throw new SpellError(nm + '[' + i + '] はありません。' + nm + ' の添字は 0 から ' + (a.length - 1) + ' までです', line);
+          return a[i];
+        }
+        // 関数の呼び出し。自分で定義した関数は callUser、最初からある命令は ctx.fns で実行する
+        case 'call': if (U[e.name]) return drain(callUser(e.name, e.args.map(x => ev(x, line)), line)); return F[e.name](e.args.map(x => ev(x, line)), line);
+        case 'neg': return -num(ev(e.a, line), line);
+        case 'not': return !truth(ev(e.a, line), line);
+        case 'and': return truth(ev(e.a, line), line) && truth(ev(e.b, line), line);
+        case 'or': return truth(ev(e.a, line), line) || truth(ev(e.b, line), line);
+        case 'bin': {
+          const a = ev(e.a, line), b = ev(e.b, line);
+          switch (e.op) {
+            // + は、どちらかが文字列なら文字列をつなげる（"HP は" + 3 → "HP は3"）
+            case '+': if (typeof a === 'string' || typeof b === 'string') return fmt(a) + fmt(b); return num(a, line) + num(b, line);
+            case '-': return num(a, line) - num(b, line);
+            case '*': return num(a, line) * num(b, line);
+            // / は割り算（小数になる）、÷ は商（小数点以下を切り捨て）、% は余り。
+            // 余りは x - (x ÷ b) * b で求める（7 % 2 → 1）
+            case '/': if (num(b, line) === 0) throw new SpellError('0 で割ることはできません', line); return num(a, line) / b;
+            case '÷': if (num(b, line) === 0) throw new SpellError('0 で割ることはできません', line); return Math.floor(num(a, line) / b);
+            case '%': if (num(b, line) === 0) throw new SpellError('0 で割った余りは求められません', line); { const x = num(a, line); return x - Math.floor(x / b) * b; }
+            case '**': return Math.pow(num(a, line), num(b, line));
+            // 比較。'=' は == のこと（式の構文解析で読みかえている）、'≠' は !=
+            case '=': return a === b;
+            case '≠': return a !== b;
+            case '>': return num(a, line) > num(b, line);
+            case '<': return num(a, line) < num(b, line);
+            case '≧': return num(a, line) >= num(b, line);
+            case '≦': return num(a, line) <= num(b, line);
+          }
+        }
+      }
+      throw new SpellError('式を計算できませんでした', line);
+    }
+    // 代入。変数に配列を入れるときはコピーする（2つの変数が同じ配列を共有しないように）。
+    // A[i] = 値 のような添字への代入もできる
+    function assign(lhs, v, line) {
+      if (lhs.k === 'var') { V[lhs.name] = Array.isArray(v) ? v.slice() : v; return; }
+      let arr;
+      if (lhs.obj.k === 'var') { if (!(lhs.obj.name in V)) V[lhs.obj.name] = []; arr = V[lhs.obj.name]; }
+      else arr = ev(lhs.obj, line);
+      if (!Array.isArray(arr)) throw new SpellError('配列ではない変数に [ ] で代入しようとしました', line);
+      const i = ev(lhs.index, line);
+      if (typeof i !== 'number' || !Number.isInteger(i) || i < 0) throw new SpellError('添字（[ ] の中）は 0 以上の整数にしましょう', line);
+      arr[i] = v;
+    }
+    // 文の並びを順に実行する
+    function* block(list) { for (const s of list) yield* stmt(s); }
+    // 文を1つ実行する
+    function* stmt(s) {
+      const L = s.line;
+      switch (s.k) {
+        case 'assign':
+          // 代入文。右辺で自分の関数を呼ぶときは、関数の中も1行ずつ見せてから、戻り値を左辺に入れる
+          // （そのときは「〜が返ってきて、…に入った！」と知らせる）
+          let called = false;
+          for (const it of s.items) {
+            if (isUserCall(it.rhs)) { called = true; const args = it.rhs.args.map(x => ev(x, L)); tick(L); yield {
+              line: L
+            }; const v = yield* callUser(it.rhs.name, args, L); assign(it.lhs, v, L); tick(L); yield {
+              line: L
+              ,loopEnd: {
+                from: L
+                ,to: L
+                ,msg: '関数 ' + it.rhs.name + ' から ' + fmt(v) + ' が返ってきて、' + (it.lhs.k === 'var' ? it.lhs.name : '変数') + ' に入った！'
+              }
+            }; continue; }
+            else {
+              const v = ev(it.rhs, L);
+              if (v === undefined && it.rhs.k === 'call') throw new SpellError('「' + it.rhs.name + '()」は値を返さない命令なので、変数に入れられません', L);
+              assign(it.lhs, v, L);
+            }
+          }
+          if (!called) { tick(L); yield {
+            line: L
+          }; }
+          return;
+        case 'expr':
+          // 命令だけの行（進む() など）。自分の関数なら中身を1行ずつ実行して、呼び出した行に戻る
+          if (isUserCall(s.e)) { const args = s.e.args.map(x => ev(x, L)); tick(L); yield {
+            line: L
+          }; yield* callUser(s.e.name, args, L); tick(L); yield {
+            line: L
+            ,loopEnd: {
+              from: L
+              ,to: L
+              ,msg: '関数 ' + s.e.name + ' が終わり、呼び出した行に戻った'
+            }
+          }; return; }
+          ev(s.e, L); tick(L); yield {
+            line: L
+          }; return;
+        // 関数の定義そのものは、上から順に実行しても何もしない（呼ばれたときに中身を実行する）
+        case 'func': return;
+        case 'ret': {
+          // 〜 を返す：値を計算して、RetSig を投げて関数をぬける
+          if (!ctx.depth) throw new SpellError('「〜 を返す」は関数の中でだけ使えます', L);
+          const v = ev(s.e, L); tick(L); yield {
+            line: L
+          }; throw new RetSig(v);
+        }
+        case 'incr':
+          // 〜 を … 増やす／減らす
+          if (!(s.name in V)) throw new SpellError('変数「' + s.name + '」にはまだ値が入っていません', L);
+          V[s.name] = num(V[s.name], L) + s.sign * num(ev(s.amount, L), L);
+          tick(L); yield {
+            line: L
+          }; return;
+        case 'if':
+          // もし：上の条件から順に調べ、最初に成り立ったところの中身だけを実行する。
+          // 調べるたびに「成り立つので実行する／成り立たないので飛ばす」を知らせる
+          for (const br of s.branches) {
+            const c = truth(ev(br.cond, br.line), br.line);
+            tick(br.line);
+            yield {
+              line: br.line
+              ,branch: {
+                from: br.line
+                ,to: br.endLine
+                ,taken: c
+                ,msg: c ? '「' + br.condSrc + '」が成り立つので、この中身を実行する！' : '「' + br.condSrc + '」が成り立たないので、この中身は飛ばす'
+              }
+            };
+            if (c) { yield* block(br.body); return; }
+          }
+          if (s.elseBody) { tick(s.elseLine); yield {
+            line: s.elseLine
+            ,branch: {
+              from: s.elseLine
+              ,to: s.elseEnd
+              ,taken: true
+              ,msg: 'どの条件も成り立たなかったので、「そうでなければ」の中身を実行する！'
+            }
+          }; yield* block(s.elseBody); }
+          return;
+        case 'for': {
+          // 〜を … から … まで … ずつ増やしながら（減らしながら）繰り返す。
+          // 変数が「… まで」を超えたら終了し、終わったときの変数の値も知らせる
+          const from = num(ev(s.from, L), L), to = num(ev(s.to, L), L), step = num(ev(s.step, L), L);
+          if (step <= 0) throw new SpellError('「〜ずつ」の値は正の数にしましょう（減らすときは「減らしながら」を使います）', L);
+          V[s.v] = from;
+          while (s.inc ? V[s.v] <= to : V[s.v] >= to) {
+            tick(L); yield {
+              line: L
+            };
+            yield* block(s.body);
+            V[s.v] = num(V[s.v], L) + (s.inc ? step : -step);
+          }
+          tick(L);
+          yield {
+            line: L
+            ,loopEnd: {
+              from: L
+              ,to: s.endLine
+              ,msg: s.v + ' が ' + fmt(V[s.v]) + ' になり、「' + fmt(to) + ' まで」を' + (s.inc ? '超えた' : '下回った') + 'ので、繰り返しを終了した！'
+            }
+          };
+          return;
+        }
+        case 'while':
+          // 〜 の間繰り返す：先に条件を調べ、成り立つあいだ中身を実行する
+          while (true) {
+            const c = truth(ev(s.cond, L), L);
+            tick(L);
+            if (!c) { yield {
+              line: L
+              ,loopEnd: {
+                from: L
+                ,to: s.endLine
+                ,msg: '「' + s.condSrc + '」が成り立たなくなったので、繰り返しを終了した！'
+              }
+            }; return; }
+            yield {
+              line: L
+            };
+            yield* block(s.body);
+          }
+      }
+    }
+    yield* block(prog.body);
+  }
+
   // 外から使うもの
   return {
     parse
