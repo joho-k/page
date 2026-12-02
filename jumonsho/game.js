@@ -143,3 +143,274 @@ window.addEventListener('keydown', () => Sfx.ensure(), {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Sfx.ac && Sfx.ac.state !== 'running') Sfx.ac.resume().catch(() => { }); });
 
+// ---------- 盤面の描画 ----------
+// ドット絵（16×16）。1文字が1ドットで、文字ごとの色は PAL で決める。「.」は透明
+const SPR = {
+  hero: [ // 上向き（向きに合わせて回転）
+    '..........s.....'
+    ,'..........s.....'
+    ,'.........sss....'
+    ,'..........y.....'
+    ,'.....kkkkkyk....'
+    ,'....kHHHHHkk....'
+    ,'...kHvvvvvHk....'
+    ,'.bbkHHHHHHHkk...'
+    ,'.bBkHHHHHHHkhk..'
+    ,'.bBkHHHHHHHkk...'
+    ,'.bbkkHHHHHkk....'
+    ,'...rkkkkkkr.....'
+    ,'...rrrrrrrr.....'
+    ,'....rrrrrr......'
+    ,'.....rrrr.......'
+    ,'................'
+  ]
+  ,slime: [
+    '................'
+    ,'................'
+    ,'................'
+    ,'................'
+    ,'......kkkk......'
+    ,'....kkggggkk....'
+    ,'...kgwggggggk...'
+    ,'..kgwwgggggggk..'
+    ,'..kggeggggeggk..'
+    ,'.kgggeggggegggk.'
+    ,'.kggggggggggggk.'
+    ,'.kgggggmmgggggk.'
+    ,'..kkggggggggkk..'
+    ,'....kkkkkkkk....'
+    ,'................'
+    ,'................'
+  ]
+  ,goblin: [
+    '................'
+    ,'...k........k...'
+    ,'...kk......kk...'
+    ,'....kkkkkkkk....'
+    ,'...kooooooook...'
+    ,'..kooooooooook..'
+    ,'..kooyyooyyook..'
+    ,'..kooooooooook..'
+    ,'..koottttttook..'
+    ,'...kooooooook...'
+    ,'..kkbbbbbbbbkk..'
+    ,'.kobbbbbbbbbbok.'
+    ,'.kobbbbbbbbbbok.'
+    ,'..kkbbbkkbbbkk..'
+    ,'...kkk....kkk...'
+    ,'................'
+  ]
+  ,king: [
+    '.k............k.'
+    ,'.kk....yy....kk.'
+    ,'..kk..yyyy..kk..'
+    ,'...kkyyyyyykk...'
+    ,'....kppppppk....'
+    ,'...kppppppppk...'
+    ,'..kpprrpprrppk..'
+    ,'..kppppppppppk..'
+    ,'..kppwkwwkwppk..'
+    ,'...kppppppppk...'
+    ,'.ccckddddddkccc.'
+    ,'cccckddddddkcccc'
+    ,'cc.kddddddddk.cc'
+    ,'c..kddddddddk..c'
+    ,'...kkkkkkkkkk...'
+    ,'................'
+  ]
+  ,flagA: [
+    '................'
+    ,'....kffffff.....'
+    ,'....kfgfffff....'
+    ,'....kffffffff...'
+    ,'....kfffffff....'
+    ,'....kffffff.....'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'...kkk..........'
+    ,'..kkkkk.........'
+    ,'................'
+    ,'................'
+  ]
+  ,flagB: [
+    '................'
+    ,'....kfffff......'
+    ,'....kfgffffff...'
+    ,'....kffffffff...'
+    ,'....kfffffffff..'
+    ,'....kffffffff...'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'....k...........'
+    ,'...kkk..........'
+    ,'..kkkkk.........'
+    ,'................'
+    ,'................'
+  ]
+};
+// ドット絵の色。heroDown はやられたときの暗い色
+const PAL = {
+  heroDown: {
+    s: '#7a7f8c'
+    ,y: '#7d7560'
+    ,k: '#120f26'
+    ,H: '#5f6676'
+    ,v: '#1b1840'
+    ,b: '#3e4a66'
+    ,B: '#5d6a86'
+    ,h: '#8a7a6a'
+    ,r: '#5e3a3a'
+  }
+  ,hero: {
+    s: '#e8eef7'
+    ,y: '#ffcc3d'
+    ,k: '#120f26'
+    ,H: '#a9bde0'
+    ,v: '#1b1840'
+    ,b: '#3b6fd8'
+    ,B: '#8fb4ff'
+    ,h: '#f1c18c'
+    ,r: '#d9443a'
+  }
+  ,slime: {
+    k: '#0d1830'
+    ,g: '#4aa8ff'
+    ,w: '#d6ecff'
+    ,e: '#0d1830'
+    ,m: '#0d1830'
+  }
+  ,goblin: {
+    k: '#12200a'
+    ,o: '#8cc84b'
+    ,y: '#ffe14d'
+    ,t: '#f4f1e0'
+    ,b: '#8a5a3a'
+  }
+  ,king: {
+    k: '#14081f'
+    ,y: '#ffcc3d'
+    ,p: '#9b5de5'
+    ,r: '#ff3b3b'
+    ,w: '#ffffff'
+    ,c: '#5b2a86'
+    ,d: '#2b1240'
+  }
+  ,flag: {
+    k: '#ece6d0'
+    ,f: '#ffcc3d'
+    ,g: '#fff1b8'
+  }
+};
+// 章ごとの盤面の配色。floorA・floorB は市松模様の床、wall は壁の絵の種類（木・岩・レンガ）
+const THEMES = {
+  grass: {
+    floorA: '#3e7a3a'
+    ,floorB: '#3a7336'
+    ,dot: '#56974a'
+    ,wall: 'tree'
+    ,w1: '#1e4a28'
+    ,w2: '#2f6e3a'
+    ,w3: '#5b3a22'
+    ,ground: '#2c5a2c'
+  }
+  ,cave: {
+    floorA: '#5a4a3c'
+    ,floorB: '#544536'
+    ,dot: '#6e5c49'
+    ,wall: 'rock'
+    ,w1: '#3a3038'
+    ,w2: '#5b4f5a'
+    ,w3: '#241d24'
+  }
+  ,forest: {
+    floorA: '#2f5a3a'
+    ,floorB: '#2b5435'
+    ,dot: '#3f7049'
+    ,wall: 'tree'
+    ,w1: '#0f2c1d'
+    ,w2: '#1d4a2e'
+    ,w3: '#4a2f1c'
+    ,ground: '#1d3d26'
+  }
+  ,tower: {
+    floorA: '#4a4f66'
+    ,floorB: '#454a60'
+    ,dot: '#5c627c'
+    ,wall: 'brick'
+    ,w1: '#6b7290'
+    ,w2: '#8c93b3'
+    ,w3: '#3a3f55'
+  }
+  ,castle: {
+    floorA: '#2b255e'
+    ,floorB: '#272156'
+    ,dot: '#3b3479'
+    ,wall: 'brick'
+    ,w1: '#6a4fb6'
+    ,w2: '#8b72df'
+    ,w3: '#35286c'
+  }
+  ,temple: {
+    floorA: '#3a4660'
+    ,floorB: '#36415a'
+    ,dot: '#4d5b78'
+    ,wall: 'brick'
+    ,w1: '#2f7d7a'
+    ,w2: '#4fb3ad'
+    ,w3: '#1a4846'
+  }
+  ,demon: {
+    floorA: '#3a1a24'
+    ,floorB: '#341720'
+    ,dot: '#4d2330'
+    ,wall: 'brick'
+    ,w1: '#6a2030'
+    ,w2: '#8f3346'
+    ,w3: '#2a0c14'
+  }
+};
+// 盤面で使うそのほかの色
+const C = {
+  sky: '#0e0b21'
+  ,star: '#5a5296'
+  ,gold: '#ffcc3d'
+  ,pad: '#4a3a1a'
+  ,tower: '#41d6be'
+  ,towerDk: '#23907e'
+  ,ink: '#f3eedc'
+  ,hp: '#ff5470'
+};
+
+// ドット絵を描く。p は1ドットの大きさ（px）。
+// 同じ色が横に続くところはまとめて1つの四角で塗る（すき間が出ないよう、少し大きめに塗る）
+function drawSprite(ctx, spr, pal, x, y, p) {
+  for (let r = 0; r < 16; r++) {
+    const row = spr[r]; let c = 0;
+    while (c < 16) {
+      const ch = row[c];
+      if (ch === '.' || ch === undefined) { c++; continue; }
+      let e = c + 1; while (e < 16 && row[e] === ch) e++;
+      ctx.fillStyle = pal[ch];
+      ctx.fillRect(x + c * p, y + r * p, (e - c) * p + 0.35, p + 0.35);
+      c = e;
+    }
+  }
+}
+// 作品で新しく使うドット絵・色・章の配色を追加する（stages.js の GAME）
+Object.assign(SPR, GAME.sprites);
+Object.assign(PAL, GAME.palettes);
+Object.assign(THEMES, GAME.themes);
+// 魔物の絵はHPで決める（作品ごとの GAME.monsters。1作目は 7 以上は魔王、2 以上はゴブリン、1 はスライム）。
+// マップに mon（絵の名前）があれば、HPに関係なくその絵にする
+const monSprite = (hp, name) => { const n = name || (GAME.monsters.find(([min]) => hp >= min) || GAME.monsters[GAME.monsters.length - 1])[1]; return [
+  n
+  ,PAL[n]
+]; };
+
