@@ -1581,3 +1581,227 @@ const Coach = {
 };
 $('coachNext').addEventListener('click', () => Coach.next());
 
+// ---------- ステージ地図 ----------
+// ステージ地図で表示している章
+let viewCh = 1;
+// とった★の合計
+function totalStars() { return STAGES.reduce((s, st) => s + (S.prog.stars[st.id] || 0), 0); }
+// ステージ地図。章の名前・あらすじと、その章のステージを、ドット絵の地図の上に道でつないで並べる。
+// 次に遊ぶステージには NEXT、新しい呪文を覚えるステージには「新呪文」の印をつける
+function renderSelect() {
+  $('totalStars').textContent = '★ ' + totalStars() + ' / ' + STAGES.length * 3;
+  const C2 = CHAPTERS[viewCh];
+  $('chNo').textContent = (isLastChapter(viewCh) ? '最終章' : '第' + viewCh + '章') + ' ・ ' + C2.skill;
+  $('chName').textContent = C2.name;
+  $('chStory').textContent = C2.story;
+  $('chDots').innerHTML = CHAPTERS.slice(1).map((_, i) => i + 1).map(c => '<span class="' + (c === viewCh ? 'on' : chapterUnlocked(c) ? '' : 'lock') + '"></span>').join('');
+  $('chPrev').disabled = viewCh === 1;
+  $('chNext').disabled = isLastChapter(viewCh) || !chapterUnlocked(viewCh + 1);
+  renderWorld();
+}
+
+// ---------- ステージ地図の地図 ----------
+// 背景はマス目（1マス T px）の床と飾り。ステージはジグザグに並べ、となりのステージとは L 字に曲がる道でつなぐ。
+//   縦長の画面（スマホ）：上から下へ、左右に振りながら並べる。名前の札は印の内側（右か左）に出す
+//   横長の画面（PC）：左から右へ、上下に振りながら並べる。名前の札は印の下に出す
+// 札が重ならないよう、ステージの間隔は札の高さより広くとる（位置はマス目にそろえない）
+function worldLayout(n, W, H) {
+  const tall = H > W * 0.9;
+  const T = Math.max(28, Math.min(56, Math.floor(tall ? W / 7 : Math.min(W / 16, H / 6))));
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const k = n > 1 ? i / (n - 1) : 0.5;
+    if (tall) pts.push({
+      x: i % 2 ? W - T * 1.5 : T * 1.5
+      ,y: T * 1.05 + k * (H - T * 1.85)
+      ,side: i % 2 ? 'l' : 'r'
+    });
+    else pts.push({
+      x: T * 1.5 + k * (W - T * 3)
+      ,y: i % 2 ? H * 0.62 : H * 0.26
+      ,side: 'b'
+    });
+  }
+  // 道：となりのステージまで、まんなかで曲がる L 字（縦長は 縦→横→縦、横長は 横→縦→横）。[x1, y1, x2, y2, 何番目の道か]
+  const segs = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (tall) { const m = (a.y + b.y) / 2; segs.push([
+      a.x
+      ,a.y
+      ,a.x
+      ,m
+      ,i
+    ], [
+      a.x
+      ,m
+      ,b.x
+      ,m
+      ,i
+    ], [
+      b.x
+      ,m
+      ,b.x
+      ,b.y
+      ,i
+    ]); }
+    else { const m = (a.x + b.x) / 2; segs.push([
+      a.x
+      ,a.y
+      ,m
+      ,a.y
+      ,i
+    ], [
+      m
+      ,a.y
+      ,m
+      ,b.y
+      ,i
+    ], [
+      m
+      ,b.y
+      ,b.x
+      ,b.y
+      ,i
+    ]); }
+  }
+  return {
+    tall
+    ,T
+    ,pts
+    ,segs
+  };
+}
+
+// 地図を描く：床（章の配色の市松模様）・飾り（木・岩・レンガ）・道・ステージの印（旗・勇者・石）
+function drawWorld(cv, L, list, nextId) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'), th = THEMES[CHAPTERS[viewCh].theme], T = L.T, p = T / 16, rw = Math.round(T * 0.42);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 道の帯（横か縦の長方形）
+  const rects = L.segs.map(([x1, y1, x2, y2, i]) => ({
+    x: Math.min(x1, x2) - rw / 2
+    ,y: Math.min(y1, y2) - rw / 2
+    ,w: Math.abs(x2 - x1) + rw
+    ,h: Math.abs(y2 - y1) + rw
+    ,i
+  }));
+  const hit = (x, y, w, h, m) => rects.some(r => x < r.x + r.w + m && r.x - m < x + w && y < r.y + r.h + m && r.y - m < y + h) || L.pts.some(q => Math.abs(q.x - (x + w / 2)) < T * 1.2 && Math.abs(q.y - (y + h / 2)) < T * 1.2);
+  const cols = Math.ceil(W / T), rows = Math.ceil(H / T);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * T, y = r * T, seed = (((r + 1) * 73856093 ^ (c + 1) * 19349663 ^ viewCh * 83492791) >>> 0) % 9; // マスごとに決まった乱数
+    g.fillStyle = (r + c) % 2 ? th.floorA : th.floorB; g.fillRect(x, y, T, T);
+    g.fillStyle = th.dot; g.fillRect(x + (2 + seed) * p, y + (3 + seed % 5) * p, p, p);
+    // 飾り：道とステージのまわりを避けて、ところどころに置く
+    if (seed < 3 && !hit(x, y, T, T, 2)) {
+      if (th.wall === 'brick') {
+        g.fillStyle = th.w3; g.fillRect(x + 3 * p, y + 6 * p, 10 * p, 8 * p);
+        g.fillStyle = th.w1; g.fillRect(x + 4 * p, y + 7 * p, 8 * p, 6 * p);
+        g.fillStyle = th.w2; g.fillRect(x + 4 * p, y + 7 * p, 8 * p, p); g.fillRect(x + 7 * p, y + 9 * p, p, 4 * p);
+      } else if (th.wall === 'rock') {
+        g.fillStyle = th.w3; g.fillRect(x + 3 * p, y + 6 * p, 10 * p, 8 * p);
+        g.fillStyle = th.w1; g.fillRect(x + 4 * p, y + 7 * p, 8 * p, 6 * p);
+        g.fillStyle = th.w2; g.fillRect(x + 5 * p, y + 8 * p, 3 * p, 2 * p);
+      } else {
+        g.fillStyle = th.w3; g.fillRect(x + 7 * p, y + 11 * p, 2 * p, 4 * p);
+        g.fillStyle = th.w1; g.fillRect(x + 3 * p, y + 2 * p, 10 * p, 10 * p); g.fillRect(x + 2 * p, y + 4 * p, 12 * p, 6 * p);
+        g.fillStyle = th.w2; g.fillRect(x + 4 * p, y + 3 * p, 4 * p, 3 * p);
+      }
+    }
+  }
+  // 道：行けるところまでは土の色（ふちを濃く）、その先は暗くする
+  const openUpTo = list.reduce((m, st, i) => unlocked(st.id) ? i : m, -1);
+  for (const pass of [
+    0
+    ,1
+  ]) for (const r of rects) {
+    const open = r.i < openUpTo, e = pass ? 2 : 0;
+    g.fillStyle = pass ? (open ? '#9a7a4a' : '#2c2550') : (open ? '#5a4128' : '#151128');
+    g.fillRect(r.x + e, r.y + e, r.w - e * 2, r.h - e * 2);
+  }
+  for (const r of rects) if (r.i < openUpTo) { // 土の小石
+    g.fillStyle = '#b89460';
+    for (let k = 0; k < Math.max(r.w, r.h) / 14; k++) g.fillRect(r.x + (r.w > r.h ? k * 14 + 5 : r.w / 2 - 2), r.y + (r.w > r.h ? r.h / 2 - 2 : k * 14 + 5), 2, 2);
+  }
+  // ステージの印
+  L.pts.forEach((q, i) => {
+    const st = list[i], x = q.x - T / 2, y = q.y - T / 2, open = unlocked(st.id), done = cleared(st.id);
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + 2 * p, y + 12 * p, 12 * p, 3 * p);
+    g.fillStyle = open ? '#3a2f5e' : '#1a1530'; g.fillRect(x + p, y + 4 * p, 14 * p, 10 * p);
+    g.fillStyle = open ? '#6b5fa8' : '#2c2550'; g.fillRect(x + 2 * p, y + 5 * p, 12 * p, 8 * p);
+    if (st.id === nextId) {
+      g.fillStyle = C.gold; for (const [a, b2] of [
+        [
+          0
+          ,3
+        ]
+        ,[
+          15
+          ,3
+        ]
+        ,[
+          0
+          ,14
+        ]
+        ,[
+          15
+          ,14
+        ]
+      ]) g.fillRect(x + a * p, y + b2 * p, p, p);
+      drawSprite(g, SPR.hero, PAL.hero, x, y - 6 * p, p);
+    } else if (done) drawSprite(g, SPR.flagA, PAL.flag, x + 2 * p, y - 6 * p, p);
+  });
+}
+
+function renderWorld() {
+  const box = $('tiles'), list = STAGES.filter(st => st.ch === viewCh);
+  const nextId = STAGES.findIndex(st => !cleared(st.id));
+  const W = box.clientWidth, H = box.clientHeight;
+  const L = worldLayout(list.length, W, H), T = L.T;
+  box.innerHTML = '<canvas class="wm-bg" aria-hidden="true"></canvas>' + list.map((st, i) => {
+    const q = L.pts[i], n = S.prog.stars[st.id] || 0, open = unlocked(st.id);
+    // 札の位置：r は印の右、l は印の左、b は印の下
+    const pos = q.side === 'r' ? 'left:' + (q.x + T * 0.6) + 'px;top:' + q.y + 'px'
+      : q.side === 'l' ? 'right:' + (W - q.x + T * 0.6) + 'px;top:' + q.y + 'px'
+        : 'left:' + q.x + 'px;top:' + (q.y + T * 0.55) + 'px';
+    return '<button class="tile side-' + q.side + (st.id === nextId ? ' next' : '') + '" style="' + pos + '" data-i="' + st.id + '"' + (open ? '' : ' disabled') + ' aria-label="' + esc(stageLabel(st) + ' ' + (open ? st.title : 'まだ行けない')) + '">' +
+      '<span class="lbl">' +
+      '<span class="no">' + stageLabel(st) + '<span class="stars" aria-label="星 ' + n + ' 個">' + [
+        0
+        ,1
+        ,2
+      ].map(k => '<span class="' + (k < n ? 'on' : '') + '">' + (k < n ? '★' : '☆') + '</span>').join('') + '</span>' +
+      (st.id === nextId ? '<span class="badge">NEXT</span>' : st.tut ? '<span class="badge tut">新呪文</span>' : '') + '</span>' +
+      '<span class="ttl">' + (open ? esc(st.title) : '？？？') + '</span>' +
+      '</span></button>';
+  }).join('');
+  drawWorld(box.firstChild, L, list, nextId);
+}
+$('tiles').addEventListener('click', e => { const b = e.target.closest('.tile'); if (b && !b.disabled) go(+b.dataset.i); });
+$('chPrev').addEventListener('click', () => { if (viewCh > 1) { viewCh--; renderSelect(); } });
+$('chNext').addEventListener('click', () => { if (!isLastChapter(viewCh) && chapterUnlocked(viewCh + 1)) { viewCh++; renderSelect(); } });
+// 「記録を消す」は、2.5 秒以内にもう一度押したときだけ消す（押しまちがい対策）
+let resetArm = 0;
+$('resetBtn').addEventListener('click', () => {
+  const b = $('resetBtn');
+  if (!resetArm) { b.textContent = '本当に消す？'; b.classList.add('warn'); resetArm = setTimeout(() => { resetArm = 0; b.textContent = '記録を消す'; b.classList.remove('warn'); }, 2500); return; }
+  clearTimeout(resetArm); resetArm = 0; b.textContent = '記録を消す'; b.classList.remove('warn');
+  S.prog.stars = {}; S.prog.picks = {}; persist(); viewCh = 1; renderSelect();
+});
+// ステージ地図の画面にする
+function showSelect() {
+  if (Coach.on) Coach.end();
+  stopRun(true); closeModals();
+  if (S.st) viewCh = S.st.ch;
+  S.st = null;
+  $('viewPlay').hidden = true; $('viewSelect').hidden = false;
+  renderSelect();
+  if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } }
+}
+// ステージ i へ行く。URL を #stage-i にして、route() で開く（ブラウザの「戻る」で地図に戻れる）
+function go(i) {
+  if (i < 0 || i >= STAGES.length || !unlocked(i)) return;
+  const h = '#stage-' + i;
+  if (location.hash !== h) location.hash = h; else openStage(i);
+}
