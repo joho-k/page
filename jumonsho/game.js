@@ -1342,3 +1342,102 @@ function renderHint() {
 $('hintBtn').addEventListener('click', () => { renderHint(); $('hintModal').hidden = false; $('hintClose').focus(); });
 $('hintClose').addEventListener('click', () => { $('hintModal').hidden = true; });
 $('replayBtn').addEventListener('click', () => { $('hintModal').hidden = true; Coach.start(S.st, true); });
+// 呪文の一覧（書き方の早見表）：[覚える章, 見出し, 書き方, 説明]。
+// まだ行っていない章の呪文は「？？？」で隠す
+const REF = [
+  [
+    1
+    ,'移動'
+    ,'進む()  右を向く()  左を向く()'
+    ,'向いている方へ1マス／その場で90度回る'
+  ]
+  ,[
+    1
+    ,'攻撃'
+    ,'攻撃する()'
+    ,'目の前の魔物のHPを1減らす'
+  ]
+  ,[
+    2
+    ,'繰り返し（回数）'
+    ,'i を 1 から 10 まで 1 ずつ増やしながら繰り返す:'
+    ,'線（| と ⎿）で囲まれた中身を繰り返す'
+  ]
+  ,[
+    3
+    ,'条件分岐'
+    ,'もし 前に魔物がいる() ならば:\nそうでなくもし 前が壁() でない ならば:\nそうでなければ:'
+    ,'上から順に調べ、成り立った1つだけ実行'
+  ]
+  ,[
+    4
+    ,'比較'
+    ,'a == b   a != b\na > b   a >= b   a < b   a <= b'
+    ,'== は等しい、!= は等しくない。「=」1つは代入なので条件には使わない'
+  ]
+  ,[
+    3
+    ,'繰り返し（条件）'
+    ,'前が壁() でない の間繰り返す:'
+    ,'条件が成り立つ間くり返す'
+  ]
+  ,[
+    3
+    ,'調べる'
+    ,'前が壁()  右が壁()  左が壁()\n前に魔物がいる()  ゴールにいる()'
+    ,'成り立てば真、そうでなければ偽。「でない」で反対'
+  ]
+  ,[
+    4
+    ,'変数・代入'
+    ,'kazu = 0\nkazu = kazu + 1'
+    ,'右の値を左の変数に入れる'
+  ]
+  ,[
+    4
+    ,'表示'
+    ,'表示する(kazu)'
+    ,'値を表示する'
+  ]
+  ,[
+    5
+    ,'配列'
+    ,'Teki = [0, 1, 0]\nTeki[1]  要素数(Teki)'
+    ,'添字は 0 から。Teki[1] は 1、要素数(Teki) は 3'
+  ]
+  ,[
+    4
+    ,'計算'
+    ,'+  -  *  /\n÷  %'
+    ,'足す・引く・かける・割る。÷ は商の整数部分、% はあまり（7 ÷ 2 は 3、7 % 2 は 1）'
+  ]
+  ,[
+    6
+    ,'関数'
+    ,'関数 nidan_giri():\n  攻撃する()\nnidan_giri()'
+    ,'呪文のまとまりに名前をつけ、名前() で呼び出す'
+  ]
+  ,[
+    6
+    ,'引数・戻り値'
+    ,'関数 baizou(x):\n  x * 2 を返す\nhp = baizou(3)'
+    ,'( ) の値が引数 x に入り、「〜 を返す」の値が戻ってくる'
+  ]
+  ,[
+    7
+    ,'二重ループ'
+    ,'k を 1 から 3 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から k まで 1 ずつ増やしながら繰り返す:'
+    ,'内側の繰り返しは、外側が1回まわるたびに最初からやり直す'
+  ]
+];
+function renderRef() {
+  const mc = maxChapter();
+  $('refBody').innerHTML = '<table class="ref"><tbody>' + REF.map(([ch, a, c, d]) => ch <= mc
+    ? '<tr><th>' + a + '</th><td><code>' + c.split('\n').map(hlSeg).join('<br>') + '</code><div class="note-sm" style="margin-top:2px!important">' + esc(d) + '</div></td></tr>'
+    : '<tr class="lock"><th>？？？</th><td>' + esc(CHAPTERS[ch].name) + 'で覚える</td></tr>').join('') + '</tbody></table>';
+}
+function openRef() { renderRef(); closeModals(); $('refModal').hidden = false; $('refClose').focus(); }
+$('bookBtn1').addEventListener('click', openRef);
+$('bookBtn2').addEventListener('click', openRef);
+$('refClose').addEventListener('click', () => { $('refModal').hidden = true; });
+
