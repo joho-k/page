@@ -947,3 +947,51 @@ $('codeView').addEventListener('click', e => { const b = e.target.closest('.blan
 $('chNav').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) selectBlank(b.dataset.k); });
 $('opts').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) pick(+b.dataset.i); });
 
+// ---------- 画面に収める（ページはスクロールしない） ----------
+// PC・横向きの画面か（盤面と呪文書を左右に並べるレイアウト）
+const deskMQ = window.matchMedia('(min-width: 760px) and (orientation: landscape)');
+// ページをスクロールさせずに1画面に収める。
+// 呪文書の文字（--cfs）を大きいほうから 0.5px ずつ小さくしていき、
+// 盤面が十分な高さ（minB）を保ったまま、呪文書と解答群が入りきる大きさを探す。
+// 空欄にはいちばん長い選択肢を入れた状態ではかるので、どれを選んでも画面がはみ出さない。
+function fit() {
+  if ($('viewPlay').hidden || !S.st) return;
+  const desk = deskMQ.matches;
+  const pm = document.querySelector('.pmain'), ba = $('boardArea'), cp = $('codePanel'), cv = $('codeView'), pr = document.querySelector('.pright');
+  const keys = blankKeys(S.st);
+  const bigKey = keys.reduce((a, k) => S.st.blanks[k].opts.join('').length > S.st.blanks[a].opts.join('').length ? k : a, keys[0]);
+  renderCode(true); renderChoices(bigKey);
+  Board.cv.style.width = '0px'; Board.cv.style.height = '0px';
+  cv.style.maxHeight = 'none';
+  const minB = desk ? 200 : Math.max(110, window.innerHeight * 0.2);
+  let fs = desk ? 18 : 16;
+  const chp = $('choicePanel');
+  // 解答群の欄の高さを、どの空欄の解答群でも入る高さにそろえる（空欄を切り替えても画面が動かないように）
+  const sizeChoices = () => { chp.style.minHeight = ''; let mh = 0; for (const k of keys) { renderChoices(k); mh = Math.max(mh, chp.offsetHeight); } chp.style.minHeight = mh + 'px'; };
+  for (; fs > 12; fs -= 0.5) {
+    document.documentElement.style.setProperty('--cfs', fs + 'px');
+    sizeChoices();
+    const over = pm.scrollHeight > pm.clientHeight + 1 || (desk && (pr.scrollHeight > pr.clientHeight + 1 || cp.scrollHeight > cp.clientHeight + 1));
+    const wide = cv.scrollWidth > cv.clientWidth + 1;
+    if (!over && !wide && ba.clientHeight >= minB) break;
+  }
+  document.documentElement.style.setProperty('--cfs', fs + 'px');
+  sizeChoices();
+  // 12px でも入りきらないときは、呪文書の中だけをスクロールさせる
+  cv.style.maxHeight = '';
+  renderCode(); renderChoices();
+  if (!desk) {
+    const minCode = 3 * fs * 1.5;
+    for (let k = 0; k < 4 && ba.clientHeight < minB; k++) {
+      const extra = minB - ba.clientHeight + Math.max(0, pm.scrollHeight - pm.clientHeight);
+      const next = Math.max(minCode, cv.offsetHeight - extra);
+      if (next >= cv.offsetHeight - 1) break;
+      cv.style.maxHeight = next + 'px';
+    }
+  }
+  Board.layout();
+  updateScrollNote();
+}
+// 盤面の枠の大きさが変わったら、マスの大きさを決め直す
+if (window.ResizeObserver) new ResizeObserver(() => { if (Board.w && !$('viewPlay').hidden) Board.layout(); }).observe($('boardArea'));
+
