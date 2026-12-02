@@ -1441,3 +1441,25 @@ $('bookBtn1').addEventListener('click', openRef);
 $('bookBtn2').addEventListener('click', openRef);
 $('refClose').addEventListener('click', () => { $('refModal').hidden = true; });
 
+// ---------- 音のタイミング調整 ----------
+// 音のタイミング調整。0.9 秒ごとに音を鳴らして四角を光らせ、
+// 光るのが音とそろうように、絵の動きを遅らせる量（S.prog.av ミリ秒）をスライダーで決める
+let avTimer = 0;
+function renderAv() { const v = S.prog.av || 0; $('avRange').value = v; $('avVal').textContent = v + ' ms'; }
+function openAv() {
+  Sfx.ensure(); closeModals(); renderAv(); $('avModal').hidden = false;
+  clearInterval(avTimer);
+  avTimer = setInterval(() => {
+    Sfx.tone(1047, 0.08, 'square', 0.07);
+    const d = (S.prog.av || 0) + Sfx.latency() * 1000;
+    setTimeout(() => { const f = $('avFlash'); f.style.background = 'var(--gold)'; setTimeout(() => { f.style.background = 'var(--code-bg)'; }, 110); }, d);
+  }, 900);
+}
+function closeAv() { clearInterval(avTimer); avTimer = 0; $('avModal').hidden = true; }
+$('avRange').addEventListener('input', () => { S.prog.av = +$('avRange').value; persist(); renderAv(); });
+$('avReset').addEventListener('click', () => { S.prog.av = 0; persist(); renderAv(); });
+$('avClose').addEventListener('click', closeAv);
+$('avBtn1').addEventListener('click', openAv);
+$('avBtn2').addEventListener('click', openAv);
+$('avModal').addEventListener('click', e => { if (e.target === $('avModal')) closeAv(); });
+
