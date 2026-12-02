@@ -1830,3 +1830,46 @@ function openStage(i) {
   renderButtons();
   if (st.coach && !cleared(st.id)) setTimeout(() => { if (S.st === st) Coach.start(st); }, 80);
 }
+// URL の #stage-番号 に合わせて、ステージか地図を表示する
+function route() {
+  const m = /^#stage-(\d+)$/.exec(location.hash);
+  const i = m ? +m[1] : -1;
+  if (i >= 0 && i < STAGES.length && unlocked(i)) { closeModals(); stopRun(true); openStage(i); }
+  else if (S.st || m) showSelect();
+}
+window.addEventListener('hashchange', route);
+$('backBtn').addEventListener('click', showSelect);
+// 音のオン・オフ
+function renderSound() { for (const id of [
+  'soundBtn1'
+  ,'soundBtn2'
+]) { const b = $(id); b.textContent = S.prog.sound ? '音 ON' : '音 OFF'; b.setAttribute('aria-pressed', String(S.prog.sound)); } }
+for (const id of [
+  'soundBtn1'
+  ,'soundBtn2'
+]) $(id).addEventListener('click', () => { S.prog.sound = !S.prog.sound; persist(); renderSound(); Sfx.ensure(); if (S.prog.sound) Sfx.play('ok'); });
+
+// キーボード操作（PC）：0〜5 で選択肢を選ぶ、矢印キーで空欄を切り替える、Enter で実行、Esc でダイアログを閉じる
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (anyModal()) closeModals(); return; }
+  if ($('viewPlay').hidden || anyModal() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-5]$/.test(e.key)) { e.preventDefault(); pick(+e.key); return; }
+  const keys = blankKeys(S.st), idx = keys.indexOf(S.cur);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); selectBlank(keys[(idx + 1) % keys.length]); return; }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); selectBlank(keys[(idx - 1 + keys.length) % keys.length]); return; }
+  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); startRun(false); }
+});
+
+// 画面の大きさが変わったとき・フォントを読みこんだときは、1画面に収め直す
+let rzT = 0;
+window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { fit(); if (!$('viewSelect').hidden) renderWorld(); if (Coach.on) Coach.show(); }, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fit(); if (Board.w) Board.renderLayer(); if (!$('viewSelect').hidden) renderWorld(); if (Coach.on) Coach.show(); });
+
+renderSound();
+// 起動：いちばん先の章の地図を表示する。URL でステージが指定されていればそれを開き、
+// はじめて遊ぶときは最初のステージ（プロローグのチュートリアル）を開く
+viewCh = maxChapter();
+renderSelect();
+if (/^#stage-\d+$/.test(location.hash)) route();
+else if (!cleared(0)) go(0);
+requestAnimationFrame(frame);
