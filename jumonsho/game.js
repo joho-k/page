@@ -727,5 +727,37 @@ const Board = {
       ctx.fillStyle = 'rgba(10,4,20,' + Math.min(0.55, t / 700) + ')'; ctx.fillRect(0, 0, W, H);
     }
   }
+  // 失敗の大きな表示を出す。down が真なら勇者を倒れた姿にする
+  ,fail(title, down) { this.failT0 = performance.now(); this.failTitle = title; this.failDown = down; const fb = $('failBanner'); fb.textContent = title; fb.hidden = false; }
+  // 表示する() の吹き出しを勇者の上に出す（text が null なら消す）
+  ,say(text) {
+    const el = $('speech');
+    this.sayText = text; this.sayHide = false;
+    if (text == null) { el.hidden = true; return; }
+    this.sayUntil = performance.now() + 2500; // 最低 2.5 秒は表示する
+    el.textContent = text; el.hidden = false;
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    this.placeSpeech();
+  }
+  // 吹き出しを勇者の真上に置く。上に入りきらなければ下に置き、しっぽの位置も勇者に合わせる
+  ,placeSpeech() {
+    const el = $('speech');
+    if (el.hidden || !this.w) return;
+    const area = $('boardArea'), ar = area.getBoundingClientRect(), cr = this.cv.getBoundingClientRect();
+    const ps = this.pose, T = this.T;
+    const hx = cr.left - ar.left + (ps.c + 0.5) * T, top = cr.top - ar.top + ps.r * T;
+    const w = el.offsetWidth, hgt = el.offsetHeight;
+    let left = Math.max(6, Math.min(ar.width - w - 6, hx - w / 2));
+    let y = top - hgt - 8, below = false;
+    if (y < 4) { y = top + T + 8; below = true; }
+    el.classList.toggle('below', below);
+    el.style.left = left + 'px'; el.style.top = y + 'px';
+    el.style.setProperty('--tail', Math.max(10, Math.min(w - 10, hx - left)) + 'px');
+  }
+  // 勇者が動いたら吹き出しを消す（ただし 2.5 秒たつまでは残す）
+  ,sayDone() { if (this.sayText != null) this.sayHide = true; }
+  // ゴールのワープ／崖からの落下（delay ミリ秒後に始める）
+  ,leave() { this.snap(); this.leaveT0 = performance.now(); }
+  ,fall(delay) { this.fallT0 = performance.now() + (delay || 0); }
 };
 
