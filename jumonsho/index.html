@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <title>呪文書の勇者 | 共通テスト「情報I」の書き方で遊ぶプログラミングRPG</title>
+    <meta name="description" content="共通テスト「情報I」のプログラム表記の空欄を埋めて、勇者を動かし魔王を倒すドット絵RPG風パズル。順次・繰り返し・条件分岐・変数・配列・関数を、遊びながら学べます。完全無料。">
+    <meta name="keywords" content="情報I,共通テスト,プログラミング,ゲーム,穴埋め,条件分岐,繰り返し,配列,関数,高校">
+
+    <meta property="og:title" content="呪文書の勇者 | 情報の教室">
+    <meta property="og:description" content="プログラムの空欄を埋めて勇者を導く、共通テスト「情報I」対応のプログラミングRPG。">
+    <meta property="og:image" content="https://joho-kyoshitsu.com/img/logo_transparent.png">
+    <meta property="og:url" content="https://joho-kyoshitsu.com/jumonsho/index.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="情報の教室">
+    <meta property="og:locale" content="ja_JP">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://joho-kyoshitsu.com/jumonsho/index.html">
+
+    <link rel="icon" href="../img/logo.ico">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RXHYWTV27F"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+
+        gtag('config', 'G-RXHYWTV27F');
+    </script>
+
+    <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+<div class="app" id="app">
+  <section class="view" id="viewSelect">
+    <div class="bar">
+      <span class="logo">呪文書<em>の勇者</em></span>
+      <span class="grow"></span>
+      <span class="total" id="totalStars">★ 0</span>
+      <button class="btn ghost small" id="soundBtn1" aria-pressed="true">音 ON</button>
+    </div>
+    <p class="lead">魔王バグラスにあらされたアルゴの国。破れた呪文書の空欄を、共通テストの書き方で埋めて勇者を導こう。</p>
+    <div class="chap">
+      <button class="btn ghost" id="chPrev" aria-label="前の章"><span class="tri l"></span></button>
+      <div class="chap-mid"><span class="eyebrow" id="chNo"></span><h2 id="chName"></h2><div class="dots" id="chDots"></div></div>
+      <button class="btn ghost" id="chNext" aria-label="次の章"><span class="tri"></span></button>
+    </div>
+    <p class="chap-story" id="chStory"></p>
+    <div class="tiles" id="tiles"></div>
+    <div class="foot">
+      <span style="display:flex;gap:8px"><button class="btn small" id="bookBtn1">呪文書（早見表）</button><button class="btn ghost small" id="avBtn1">音の調整</button></span>
+      <button class="btn ghost small" id="resetBtn">記録を消す</button>
+    </div>
+  </section>
+
+  <section class="view" id="viewPlay" hidden>
+    <div class="bar">
+      <button class="btn ghost small" id="backBtn" aria-label="ステージ一覧へ"><span class="tri l"></span>地図</button>
+      <div class="st-name grow"><span class="eyebrow" id="stEyebrow"></span><h1 id="stTitle"></h1></div>
+      <button class="btn small gold" id="hintBtn">ヒント</button>
+      <button class="btn ghost small" id="soundBtn2" aria-pressed="true">音 ON</button>
+    </div>
+    <p class="brief" id="brief"></p>
+    <div class="pmain">
+      <div class="pleft">
+        <div class="panel" id="boardPanel">
+          <div class="bhead"><div class="tabs" id="variantTabs"></div><div class="status" id="status"></div></div>
+          <div class="board-area" id="boardArea"><canvas id="board" aria-label="マップ"></canvas><div class="fail-banner" id="failBanner" hidden></div><div class="speech" id="speech" hidden></div></div>
+          <div class="vars" id="vars" aria-live="polite"></div>
+        </div>
+        <div class="msg info" id="msg" role="status"><span></span></div>
+        <div class="controls">
+          <button class="btn primary" id="runBtn"><span class="tri"></span>実行</button>
+          <button class="btn" id="stepBtn">1行ずつ</button>
+          <button class="btn" id="stopBtn" disabled><span class="sq"></span>停止</button>
+          <button class="btn" id="speedBtn" aria-label="速さ">速さ 2</button>
+        </div>
+      </div>
+      <div class="pright">
+        <div class="panel" id="codePanel"><span class="scroll-note" id="scrollNote" hidden></span><div class="code" id="codeView"></div></div>
+        <div class="panel" id="choicePanel">
+          <div class="ch-head"><div class="ch-title" id="chTitle"></div><div class="ch-nav" id="chNav"></div></div>
+          <div class="opts" id="opts"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="modal" id="clearModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
+      <div class="clear-title" id="clearTitle">STAGE CLEAR!</div>
+      <div class="big-stars" id="bigStars"></div>
+      <ul class="star-list" id="starList"></ul>
+      <p id="clearStory" style="text-align:center"></p>
+      <h3>試験のポイント</h3>
+      <p id="clearPoint"></p>
+      <div class="unlock" id="clearUnlock" hidden></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="toListBtn">地図へ</button>
+        <button class="btn ghost" id="againBtn">もう一度</button>
+        <button class="btn gold" id="nextBtn">次へ<span class="tri r2"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="hintModal" hidden>
+    <div class="modal-card teal" role="dialog" aria-modal="true" aria-labelledby="hintTitle">
+      <div class="eyebrow">ミッション</div>
+      <p id="hintBrief" style="margin-bottom:10px"></p>
+      <div class="eyebrow">このステージの呪文</div>
+      <h2 id="hintTitle"></h2>
+      <p id="hintLearn"></p>
+      <div id="hintList"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="replayBtn">説明をもう一度</button>
+        <button class="btn ghost" id="bookBtn2">呪文書</button>
+        <button class="btn ghost" id="avBtn2">音の調整</button>
+        <button class="btn gold" id="hintClose">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="refModal" hidden>
+    <div class="modal-card teal" role="dialog" aria-modal="true" aria-labelledby="refTitle">
+      <h2 id="refTitle">呪文書（表記の早見表）</h2>
+      <div id="refBody"></div>
+      <div class="modal-actions"><button class="btn gold" id="refClose">閉じる</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="avModal" hidden>
+    <div class="modal-card teal" role="dialog" aria-modal="true" aria-labelledby="avTitle">
+      <h2 id="avTitle">音のタイミング調整</h2>
+      <p>四角が光るのと同時に「ピッ」と鳴ります。音が遅れて聞こえるときは、スライダーを右に動かして、光と音がぴったり合う位置にしてください。ゲームの画面の動きを、その分だけ遅らせて音に合わせます。</p>
+      <div style="display:flex;align-items:center;justify-content:center;gap:18px;margin:16px 0">
+        <div id="avFlash" style="width:64px;height:64px;border:3px solid var(--line);background:var(--code-bg)"></div>
+        <div style="font-size:26px;color:var(--gold);min-width:5.5em;text-align:center" id="avVal">0 ms</div>
+      </div>
+      <input type="range" id="avRange" min="0" max="400" step="10" value="0" style="width:100%;accent-color:var(--gold)" aria-label="画面を遅らせる時間">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted)"><span>0（調整なし）</span><span>400ms</span></div>
+      <p class="note-sm">Bluetooth イヤホンを使うと、音が 0.2 秒ほど遅れることがよくあります。</p>
+      <div class="modal-actions"><button class="btn ghost" id="avReset">0 に戻す</button><button class="btn gold" id="avClose">決定</button></div>
+    </div>
+  </div>
+
+  <div class="coach" id="coach" hidden>
+    <div class="spot" id="spot"></div>
+    <div class="bubble" id="bubble" role="dialog" aria-live="polite">
+      <div class="step" id="coachStep"></div>
+      <span class="skill" id="coachSkill" hidden></span>
+      <p id="coachText"></p>
+      <div class="row2"><span class="wait" id="coachWait"></span><button class="btn gold" id="coachNext">次へ</button></div>
+    </div>
+  </div>
+</div>
+
+<script src="./engine.js"></script>
+<script src="./stages.js"></script>
+<script src="./game.js"></script>
+</body>
+
+</html>
