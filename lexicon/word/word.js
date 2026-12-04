@@ -201,7 +201,7 @@ if (!titleList.children.length) {
 // 実践が別のページ（practice/index.html）にある用語は、HTML にタブ（リンク）が書いてあるので、スライドの上に移すだけ
 const linkTabs = main.querySelector(':scope > .view-tabs');
 if (linkTabs) stage.prepend(linkTabs);
-const practiceItems = [...main.children].filter(el => !el.matches('.title-bar, .word-layout, .view-tabs, script'));
+const practiceItems = [...main.children].filter(el => !el.matches('.title-bar, .word-layout, .view-tabs, .term-footer, script'));
 let practice = null;
 const hasSlides = !!imageExplanation.querySelector('.image-row');
 const viewTabs = document.createElement('div');
