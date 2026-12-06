@@ -2034,52 +2034,214 @@ const STAGES = [
   }
   ,{
     ch: 7
-    ,title: 'うずまきの回廊'
+    ,title: '番兵の列'
     ,concept: '二重ループ'
     ,tut: true
-    ,brief: 'うずまき状の回廊。まっすぐ進む長さが 1, 2, 3, … と増えていく。'
-    ,code: 'k を 1 から 5 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n    進む()\n  {イ}'
-    ,fixed: [
-      'イ'
-    ]
+    ,brief: 'HP2 の番兵が1マスおきに3体。外側で3体を順に、内側で1体ずつ何回攻撃する？'
+    ,code: 'i を 1 から 3 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n    攻撃する()\n  進む()\n  進む()'
     ,blanks: {
       'ア': {
         opts: [
-          '5'
-          ,'k'
-          ,'j'
-          ,'k + 1'
+          '1'
+          ,'2'
+          ,'3'
+          ,'i'
         ]
-        ,ans: 1
-      }
-      ,'イ': {
-        opts: M4
         ,ans: 1
       }
     }
     ,variants: [
-      routeMap(0, 'FRFFRFFFRFFFFRFFFFF')
+      corr('#S2.2.2G#')
     ]
     ,goal: {
       reach: true
     }
     ,learn: {
       title: '繰り返しの中の繰り返し'
-      ,text: '内側の繰り返しの「まで」に外側の変数 k を使うと、外側が1回進むたびに内側の回数を変えられます。'
+      ,text: '繰り返しの中に、さらに繰り返しを入れられます（二重ループ）。内側の繰り返しは、外側が1回まわるたびに最初からやり直します。'
     }
     ,hints: [
-      'k は 1, 2, 3, 4, 5 と変わります。まっすぐ進むマス数と同じです。'
-      ,'内側は k 回進む。曲がるのはいつも右。'
+      '番兵のHPは2。1体を倒すのに、何回攻撃すればいい？'
+      ,'内側で2回攻撃して1体を倒し、外側で2マス進む。これを3体ぶん繰り返します。'
     ]
-    ,point: '二重ループでは「内側が全部で何回実行されるか」がよく問われます。ここでは 1+2+3+4+5 = 15 回進みます。'
+    ,point: '内側の 攻撃する() は 3×2 = 6 回、外側の 進む() は 3×2 = 6 回実行されます。二重ループでは、それぞれの行が何回実行されるかを数えられるようにしよう。'
+    ,tutSpeed: 0
     ,coach: [
+      // 二重ループを、手動（速さ0）で1行ずつ進めながら説明する。i はアイ、j は新しい仲間のジェイが数える
       {
         skill: '二重ループ'
         ,text: '新しい技「二重ループ」を覚えた！ 繰り返しの中に、さらに繰り返しを入れられます。'
       }
       ,{
-        target: '.row[data-line="2"]'
-        ,text: '内側の繰り返しは、外側が1回まわるたびに最初からやり直します。「まで」に外側の k を使うと、回数がだんだん増えます。'
+        skill: '新しい仲間'
+        ,text: 'アイの友だちの妖精が現れた！「ぼくはジェイ。呪文書では j と書くよ。内側の繰り返しの回数は、ぼくが数えるね！」'
+      }
+      ,{
+        target: [
+          '.row[data-line="1"]'
+          ,'.row[data-line="5"]'
+        ]
+        ,text: '1行目からが外側の繰り返し（i）。中身は2〜5行目で、3体の番兵を順に相手にする。'
+      }
+      ,{
+        target: [
+          '.row[data-line="2"]'
+          ,'.row[data-line="3"]'
+        ]
+        ,text: '2行目からが内側の繰り返し（j）。中身は3行目の 攻撃する() だけ。1体の番兵を何回攻撃するかを決める。'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '番兵のHPは2。1体を倒すには2回攻撃すればいい。解答群から 2 を選ぼう。'
+        ,wait: 'pick'
+        ,need: {
+          'ア': 1
+        }
+        ,needText: '2 を選ぼう'
+        ,waitText: '解答群から 2 を選ぶ'
+        ,needMsg: {
+          0: '1 を入れると、内側は1回だけ。番兵のHPは2なので、1回では倒せない。2 を選ぼう。'
+          ,2: '3 を入れると3回攻撃する。2回目で倒れるので、3回目は空振りになってしまう。2 を選ぼう。'
+          ,3: 'i を入れると、1体目は1回、3体目は3回の攻撃になる。番兵はどれもHP2だよ。2 を選ぼう。'
+        }
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '空欄に 2 が入った。「実行」を押そう。1行ずつ止まりながら、i と j がどう変わるか見ていこう。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,text: '外側の繰り返しが始まった。アイが i に 1 を入れた。i は「何体目の番兵か」を数えているよ（1体目）。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'j'
+        ,text: '内側の繰り返しが始まった。ジェイが j に 1 を入れた。j は「何回目の攻撃か」を数えているよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="3"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '攻撃！ 1回目。番兵のHPが1減った。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'j'
+        ,hiCode: {
+          line: 2
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: '内側の繰り返しの行に戻った。j が 1 増えて 2 になった。でも i は 1 のまま。外側はまだ1回目の途中だよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="3"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '2回目の攻撃で、1体目の番兵を倒した！'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '「2 まで」なので、内側の繰り返しはこれでおしまい。数えおわったジェイは、次の行でいったん姿を消すよ。続きは、外側の中身の残り（4〜5行目の 進む()）だよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="4"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '進む() で1マス進んだ。ジェイがいなくなったね。内側の繰り返しが終わったから、いったんお休みだよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="5"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: 'もう一度 進む()。これで外側の1回目がおしまい。外側の繰り返しの行に戻るよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: '外側の行に戻ってきた。i が 1 増えて 2 になった（2体目の番兵）。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'j'
+        ,text: '内側の繰り返しが、また始まった！ ジェイも戻ってきて、j = 1 から数え直す。外側が1回進むたびに、内側は最初からやり直すんだ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: 'ここからは自動で進めよう。攻撃は 3×2 = 6 回、進む() も 3×2 = 6 回実行されるよ。'
+        ,walk: true
+        ,auto: 1
       }
     ]
   }
@@ -2129,6 +2291,52 @@ const STAGES = [
     ,point: '内側の中身は 3×3 = 9 回、外側の中身は3回実行されます。範囲の線を見分けよう。二重ループの読み取りは、共通テストでも差がつくところです。'
   }
   // ───────── 第3章 分かれ道の森（条件分岐） ─────────
+  ,{
+    ch: 7
+    ,title: 'うずまきの回廊'
+    ,concept: '二重ループ'
+    ,brief: 'うずまき状の回廊。まっすぐ進む長さが 1, 2, 3, … と増えていく。'
+    ,code: 'k を 1 から 5 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n    進む()\n  {イ}'
+    ,fixed: [
+      'イ'
+    ]
+    ,blanks: {
+      'ア': {
+        opts: [
+          '5'
+          ,'k'
+          ,'j'
+          ,'k + 1'
+        ]
+        ,ans: 1
+      }
+      ,'イ': {
+        opts: M4
+        ,ans: 1
+      }
+    }
+    ,variants: [
+      routeMap(0, 'FRFFRFFFRFFFFRFFFFF')
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '繰り返しの中の繰り返し'
+      ,text: '内側の繰り返しの回数は、決まった数だけでなく、変数を使って書くこともできます。外側が1回まわるたびに内側の回数が変わる、という書き方もできます。'
+    }
+    ,hints: [
+      'k は 1, 2, 3, 4, 5 と変わります。まっすぐ進むマス数と同じです。'
+      ,'内側は k 回進む。曲がるのはいつも右。'
+    ]
+    ,point: '二重ループでは「内側が全部で何回実行されるか」がよく問われます。ここでは 1+2+3+4+5 = 15 回進みます。'
+    ,coach: [
+      {
+        target: '.row[data-line="2"]'
+        ,text: 'うずまきの回廊は、まっすぐ進む長さが 1, 2, 3, … と1マスずつ長くなっていく。内側の繰り返しの回数を、どう書けばいいかな？ 外側の k が 1, 2, 3, … と変わることがヒントだよ。'
+      }
+    ]
+  }
   ,{
     ch: 7
     ,title: '近衛兵の隊列'
@@ -2306,5 +2514,9 @@ const STAGES = [
     ]
   }
 ];
+// 外した問題の保管場所（遊ぶステージには入れない）。2作目などで使うときは STAGES に移す。
+const STAGE_STOCK = [
+];
+
 // ステージの後処理（engine.js の prepareStages）
 prepareStages(STAGES);
