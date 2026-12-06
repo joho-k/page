@@ -1610,6 +1610,29 @@ const Coach = {
   }
 };
 $('coachNext').addEventListener('click', () => Coach.next());
+// チュートリアル中は、吹き出しと、照らしている場所（その手順で押すボタンを含む）のほかは押せないようにする
+function coachAllows(el) {
+  if (!Coach.on || !el) return true;
+  if (el.closest && el.closest('#bubble')) return true;
+  const s = Coach.steps[Coach.i];
+  if (!s || !s.wait) return false; // 説明だけの手順は「次へ」しか押せない
+  const sels = [].concat(s.target || []);
+  if (s.wait === 'run' || s.wait === 'step') sels.push('#runBtn'); // 実行・次の行を待つ手順では、そのボタンも押せる
+  return sels.some(sel => [
+    ...document.querySelectorAll(sel)
+  ].some(t => t.contains(el)));
+}
+for (const type of [
+  'pointerdown'
+  ,'mousedown'
+  ,'touchstart'
+  ,'click'
+]) {
+  document.addEventListener(type, e => { if (!coachAllows(e.target)) { e.preventDefault(); e.stopPropagation(); } }, {
+    capture: true
+    ,passive: false
+  });
+}
 
 // ---------- ステージ地図 ----------
 // ステージ地図で表示している章
@@ -1883,6 +1906,12 @@ for (const id of [
 
 // キーボード操作（PC）：0〜5 で選択肢を選ぶ、矢印キーで空欄を切り替える、Enter で実行、Esc でダイアログを閉じる
 document.addEventListener('keydown', e => {
+  // チュートリアル中は、待っている操作のキー（実行・次の行は Enter、選ぶ手順は 0〜5）と、吹き出しのボタンだけ受けつける
+  if (Coach.on && !(e.target.closest && e.target.closest('#bubble'))) {
+    const s = Coach.steps[Coach.i] || {};
+    const ok = (e.key === 'Enter' && (s.wait === 'run' || s.wait === 'step')) || (/^[0-5]$/.test(e.key) && s.wait === 'pick');
+    if (!ok) { if (e.key !== 'Tab') e.preventDefault(); return; }
+  }
   if (e.key === 'Escape') { if (anyModal()) closeModals(); return; }
   if ($('viewPlay').hidden || anyModal() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^[0-5]$/.test(e.key)) { e.preventDefault(); pick(+e.key); return; }
