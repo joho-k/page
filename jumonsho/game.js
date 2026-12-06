@@ -1504,6 +1504,32 @@ $('avModal').addEventListener('click', e => { if (e.target === $('avModal')) clo
 // wait のある手順は、その操作（空欄をタップ・選ぶ・実行）を Coach.notify で受けるまで次へ進まない。
 // STORY_TAGS の見出しは物語の場面として、それ以外は「新しい呪文」として表示する
 const STORY_TAGS = GAME.storyTags;
+// 呪文書の line 行目の中の文字列 text を、光らせる枠（.coach-code）で囲む。見つかれば true
+function markCodeText(line, text) {
+  const row = document.querySelector('#codeView .row[data-line="' + line + '"] .txt'); if (!row) return false;
+  const full = row.textContent, at = full.indexOf(text); if (at < 0) return false;
+  // 文字の位置から、その文字が入っているテキストノードと、その中の位置を求める
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); const pos = []; let n, k = 0;
+  while ((n = walker.nextNode())) { pos.push([
+    n
+    ,k
+  ]); k += n.length; }
+  const find = i => { for (const [node, st] of pos) if (i <= st + node.length && i >= st) return [
+    node
+    ,i - st
+  ]; return null; };
+  const a = find(at), b = find(at + text.length); if (!a || !b) return false;
+  const range = document.createRange(); range.setStart(a[0], a[1]); range.setEnd(b[0], b[1]);
+  // 空欄のボタンの途中で切らないよう、空欄はボタンごと囲む
+  const ba = a[0].parentElement.closest('.blank'), bb = b[0].parentElement.closest('.blank');
+  if (ba) range.setStartBefore(ba); if (bb) range.setEndAfter(bb);
+  const wrap = document.createElement('span'); wrap.className = 'coach-code';
+  wrap.appendChild(range.extractContents()); range.insertNode(wrap);
+  return true;
+}
+function clearCodeMark() {
+  document.querySelectorAll('#codeView .coach-code').forEach(w => { const p = w.parentNode; while (w.firstChild) p.insertBefore(w.firstChild, w); p.removeChild(w); });
+}
 // チュートリアルの文章や条件で使う、今の状態（変数・選んだ空欄の数）
 function coachCtx() {
   const st = S.st, k = st && blankKeys(st)[0];
@@ -1582,7 +1608,7 @@ const Coach = {
     this.next();
   }
   // 今の手順を表示する。照らす場所（spot）と吹き出し（bubble）の位置を決める
-  ,show() {
+  ,show(keepText) {
     if (!this.on) return;
     const s = this.steps[this.i], el = s.target ? document.querySelector(s.target) : null;
     // cond を満たさない手順は飛ばす（選んだ数によって、その場面が来ないとき）
@@ -1601,10 +1627,40 @@ const Coach = {
     $('coachNext').textContent = s.auto ? '続ける' : this.i === this.steps.length - 1 ? 'はじめる' : '次へ';
     $('coachWait').innerHTML = s.wait ? '<span class="tri"></span>' + esc(s.waitText) : '';
     const spot = $('spot'), bub = $('bubble'), vw = window.innerWidth, vh = window.innerHeight, pad = 5;
-    const sels = s.target ? [].concat(s.target) : [];
-    for (const sel of sels) { const e = document.querySelector(sel); if (e) revealInCode(e); }
+    // 変数を光らせる手順（hiVar）では、その変数だけを照らして、ほかは暗くする
+    // ただし、自動で進めて止めた場面（until）は、勇者の位置も大事なので、盤面とその変数をいっしょに照らす
+    const hvOn = s.hiVar && document.querySelector('#vars .var.coach-var');
+    // hiCode があれば、呪文書のその部分（例：「1 ずつ増やしながら」）も光らせる（i が増えた理由）
+    clearCodeMark();
+    const hcOn = s.hiCode && markCodeText(s.hiCode.line, typeof s.hiCode.text === 'function' ? s.hiCode.text(coachCtx()) : s.hiCode.text);
+    // 照らす場所は、いくつかのまとまり（穴）に分けられる。まとまりごとに、その範囲をまとめて照らす
+    // withBoard のときも、盤面とその変数をいっしょに照らす（マスの番号と見くらべたいとき）
+    const holes = hvOn ? [
+      s.until || s.withBoard ? [
+        '#boardArea'
+        ,'#vars .var.coach-var'
+      ] : [
+        '#vars .var.coach-var'
+      ]
+    ] : [
+      s.target ? [].concat(s.target) : []
+    ];
+    if (hcOn) holes.push([
+      '#codeView .coach-code'
+    ]);
+    // 仲間の変数（i）を光らせるときは、盤面のアイも照らす
+    if (hvOn && (GAME.companions || []).length && !(s.until || s.withBoard)) holes.push([
+      '@fairy'
+    ]);
+    const sels = [].concat(...holes);
+    for (const sel of sels) { if (sel[0] === '@') continue; const e = document.querySelector(sel); if (e) revealInCode(e); }
     // 要素の画面上の範囲。呪文書の中の要素は、呪文書の見えている範囲に切りそろえる
     const rectOf = sel => {
+      if (sel === '@fairy') { const f = Board.fairyRect(); return f && {
+        ...f
+        ,width: f.right - f.left
+        ,height: f.bottom - f.top
+      }; }
       const e = document.querySelector(sel); if (!e) return null;
       const r = e.getBoundingClientRect(), cv = $('codeView');
       if (!cv.contains(e)) return r;
@@ -1619,21 +1675,29 @@ const Coach = {
         ,height: bottom - top
       };
     };
-    const rs = sels.map(rectOf).filter(Boolean);
-    let r = null;
-    if (rs.length) {
-      r = {
-        left: Math.min(...rs.map(x => x.left))
-        ,top: Math.min(...rs.map(x => x.top))
-        ,right: Math.max(...rs.map(x => x.right))
-        ,bottom: Math.max(...rs.map(x => x.bottom))
-      };
-      r.width = r.right - r.left; r.height = r.bottom - r.top;
-      spot.style.left = (r.left - pad) + 'px'; spot.style.top = (r.top - pad) + 'px';
-      spot.style.width = (r.width + pad * 2) + 'px'; spot.style.height = (r.height + pad * 2) + 'px';
-    } else {
-      spot.style.left = vw / 2 + 'px'; spot.style.top = vh / 2 + 'px'; spot.style.width = '0px'; spot.style.height = '0px';
-    }
+    const union = list => list.length ? {
+      left: Math.min(...list.map(x => x.left))
+      ,top: Math.min(...list.map(x => x.top))
+      ,right: Math.max(...list.map(x => x.right))
+      ,bottom: Math.max(...list.map(x => x.bottom))
+    } : null;
+    // 呪文書の中の一部を照らす穴は、となりの文字にかからないよう余白を小さくする
+    const padOf = h => h.length === 1 && h[0] === '#codeView .coach-code' ? 1 : pad;
+    const hr = holes.map(h => { const x = union(h.map(rectOf).filter(Boolean)), q = padOf(h); return x && {
+      left: x.left - q
+      ,top: x.top - q
+      ,right: x.right + q
+      ,bottom: x.bottom + q
+    }; }).filter(Boolean);
+    let r = union(holes.map(h => union(h.map(rectOf).filter(Boolean))).filter(Boolean));
+    if (r) { r.width = r.right - r.left; r.height = r.bottom - r.top; }
+    // まわりを暗くし、照らす場所だけ穴をあける（穴はいくつでもよい）
+    $('dim').style.clipPath = 'path(evenodd, "M0 0H' + vw + 'V' + vh + 'H0Z' + hr.map(x => 'M' + x.left + ' ' + x.top + 'H' + x.right + 'V' + x.bottom + 'H' + x.left + 'Z').join('') + '")';
+    [
+      spot
+      ,$('spot2')
+      ,$('spot3')
+    ].forEach((e, k) => { const x = hr[k]; e.hidden = !x; if (x) { e.style.left = x.left + 'px'; e.style.top = x.top + 'px'; e.style.width = (x.right - x.left) + 'px'; e.style.height = (x.bottom - x.top) + 'px'; } });
     const bw = bub.offsetWidth, bh = bub.offsetHeight;
     let top, left;
     if (!r) { top = (vh - bh) / 2; left = (vw - bw) / 2; }
@@ -1675,9 +1739,42 @@ const Coach = {
         ,Math.max(8, Math.min(vw - bw - 8, l))
       ];
       let best = cands.map(fitV).find(([t, l]) => !hits(t, l));
+      // 入りきらなければ、照らしている場所と「実行」ボタンだけを避ける（ボタンを隠すと次へ進めない）
+      if (!best) { const rb = rectOf('#runBtn'); avoid.length = 1; if (rb && rb.width && !sels.includes('#runBtn')) avoid.push(rb); best = cands.map(fitV).find(([t, l]) => !hits(t, l)); }
+      // それでもだめなら、照らしている場所に重なってもよいので「実行」ボタンだけを避ける
+      if (!best) { const rb = rectOf('#runBtn'); if (rb && rb.width && !sels.includes('#runBtn')) { avoid.length = 0; avoid.push(rb); best = cands.map(fitV).find(([t, l]) => !hits(t, l)); } }
       if (!best) { avoid.length = 1; best = cands.map(fitV).find(([t, l]) => !hits(t, l)) || fitV(cands[0]); }
       [top, left] = best;
     }
+    // bubbleAt があるときは、マップの絵（勇者・通路・門）に重ならない場所に吹き出しを置く。
+    // 絵の上の空き（画面上の見出しも使ってよい）→ 絵の下の空き（変数の欄の上まで）の順に探し、
+    // 入らなければ吹き出しの文字を小さくして、もう一度探す
+    bub.classList.remove('compact');
+    if (s.bubbleAt) {
+      const place = () => {
+        const c = Board.mapRect(), a = rectOf(s.bubbleAt), h = bub.offsetHeight, w = bub.offsetWidth;
+        const lx = Math.max(8, Math.min(vw - w - 8, (a && a.width ? a.left + (a.width - w) / 2 : (vw - w) / 2)));
+        if (c.top - 6 - h >= 4) return [
+          c.top - 6 - h
+          ,lx
+        ]; // 絵の上
+        const lim = a && a.width ? a.bottom : vh;
+        if (c.bottom + 6 + h <= lim) return [
+          c.bottom + 6
+          ,lx
+        ]; // 絵の下（盤面の枠の中）
+        return null;
+      };
+      let at = place();
+      if (!at) { bub.classList.add('compact'); at = place(); }
+      if (!at) { const c = Board.mapRect(); at = [
+        Math.max(4, c.top - 6 - bub.offsetHeight)
+        ,Math.max(8, (vw - bub.offsetWidth) / 2)
+      ]; }
+      [top, left] = at;
+    }
+    // 「実行」「次の行」を待つ手順では、そのボタンを暗くせずに浮かび上がらせて点滅させる
+    $('runBtn').classList.toggle('coach-go', s.wait === 'run' || s.wait === 'step');
     bub.style.top = top + 'px'; bub.style.left = left + 'px';
     if (!s.wait) $('coachNext').focus();
   }
