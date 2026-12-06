@@ -1377,7 +1377,13 @@ function renderHint() {
 }
 $('hintBtn').addEventListener('click', () => { renderHint(); $('hintModal').hidden = false; $('hintClose').focus(); });
 $('hintClose').addEventListener('click', () => { $('hintModal').hidden = true; });
-$('replayBtn').addEventListener('click', () => { $('hintModal').hidden = true; Coach.start(S.st, true); });
+// 「チュートリアルをもう一度」：空欄と実行を最初の状態に戻して、操作を待つ手順もふくめて最初からやり直す
+$('replayBtn').addEventListener('click', () => {
+  $('hintModal').hidden = true;
+  stopRun(true); S.picks = {}; S.cur = blankKeys(S.st)[0]; Ed.err = 0;
+  renderCode(); renderChoices(); setMsg('<b>ミッション</b> ' + esc(S.st.brief), 'info');
+  Coach.start(S.st);
+});
 // 呪文の一覧（書き方の早見表）：[覚える章, 見出し, 書き方, 説明]。
 // まだ行っていない章の呪文は「？？？」で隠す
 const REF = [
