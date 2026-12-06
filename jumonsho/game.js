@@ -448,7 +448,7 @@ const Board = {
   ,flashes: new Map()
   ,slashes: []
   // 新しいマップを表示する（演出もすべて消す）
-  ,set(world, variant, theme) { this.w = world; this.v = variant; if (theme) this.theme = THEMES[theme]; this.layout(); this.snap(); this.parts = []; this.slashes = []; this.failT0 = -1; this.leaveT0 = -1; this.fallT0 = -1; $('failBanner').hidden = true; this.say(null); }
+  ,set(world, variant, theme) { this.cpLast = undefined; this.cpT0 = 0; this.w = world; this.v = variant; if (theme) this.theme = THEMES[theme]; this.layout(); this.snap(); this.parts = []; this.slashes = []; this.failT0 = -1; this.leaveT0 = -1; this.fallT0 = -1; $('failBanner').hidden = true; this.say(null); }
   // 盤面の枠に入る、いちばん大きなマスの大きさを決める。高解像度の画面では dpr 倍で描いてくっきりさせる
   ,layout() {
     const w = this.w; if (!w) return;
@@ -716,6 +716,52 @@ const Board = {
       drawSprite(ctx, SPR.hero, pal, -T / 2, -T / 2, p);
       ctx.restore();
     }
+    // 仲間の妖精：繰り返しを実行しているあいだ、繰り返し1つにつき1体が勇者のそばに浮かんで回数を見せる。
+    // 外側の繰り返しはアイ（勇者の左上）、内側はジェイ（右上）。頭の上の札は「変数名 ｜ 値」、条件の繰り返しは「回数 ｜ 何回目」
+    const cps = GAME.companions || [], loops = cps.length && R.runner && R.runner.w === w ? (R.runner.ctx.loops || []) : [];
+    const tags = loops.map(l => l.v != null ? [
+      l.v
+      ,l.scope[l.v]
+    ] : [
+      '回数'
+      ,l.count
+    ]).filter(([, v]) => typeof v === 'number');
+    if (tags.length && alpha > 0) {
+      const s2 = T * 0.62, q = s2 / 16, fs = Math.max(8, Math.round(T * 0.3)), bh = fs * 1.2;
+      this.cpLast = this.cpLast || {};
+      tags.forEach(([nm, cv], k2) => {
+        const cp = cps[k2 % cps.length]; if (!SPR[cp.sprite]) return;
+        const bobA = Math.sin(now / 220 + k2 * 1.7) * T * 0.05;
+        const fx = this.fairyX(ps.c + ox, k2), fy = Math.max(0, (ps.r + oy) * T - T * 0.42 + bobA);
+        drawSprite(ctx, SPR[cp.sprite], PAL[cp.sprite], fx, fy, q);
+        // 値が変わったら、札をはずませて、増えた分（+1 など）を浮かび上がらせる
+        const key = k2 + ':' + nm, st = this.cpLast[key] || (this.cpLast[key] = {
+          v: cv
+          ,t0: 0
+          ,d: 0
+        });
+        if (st.v !== cv) { st.d = cv - st.v; st.v = cv; st.t0 = now; }
+        const k = st.t0 ? (now - st.t0) / 500 : 1, pop = k >= 0 && k < 1 ? 1 + 0.45 * Math.sin(k * Math.PI) : 1;
+        // 札は変数の欄と同じ形：左に名前、右に値
+        const tx = String(cv);
+        ctx.font = fs + 'px DotGothic16, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const nw = ctx.measureText(nm).width + fs * 0.6, vw2 = ctx.measureText(tx).width + fs * 0.6, bw = nw + vw2;
+        const cx = fx + s2 * 0.5, cy = Math.max(bh * pop / 2, fy - bh * 0.55);
+        ctx.save(); ctx.translate(cx, cy); ctx.scale(pop, pop);
+        ctx.fillStyle = '#1a1535'; ctx.fillRect(-bw / 2 - 1, -bh / 2 - 1, bw + 2, bh + 2);
+        ctx.fillStyle = '#41d6be'; ctx.fillRect(-bw / 2, -bh / 2, nw, bh);
+        ctx.fillStyle = k >= 0 && k < 1 ? '#ffcc3d' : '#fffdf2'; ctx.fillRect(-bw / 2 + nw, -bh / 2, vw2, bh);
+        ctx.fillStyle = '#062a24'; ctx.fillText(nm, -bw / 2 + nw / 2, 0.5);
+        ctx.fillStyle = '#1a1535'; ctx.fillText(tx, -bw / 2 + nw + vw2 / 2, 0.5);
+        ctx.restore();
+        if (k >= 0 && k < 1 && st.d) {
+          const dt2 = (st.d > 0 ? '+' : '') + st.d, dx = cx + bw * 0.5 + fs * 1.1, dy = Math.max(fs, cy - k * T * 0.5);
+          ctx.globalAlpha = 1 - k * k; ctx.font = Math.round(fs * 1.5) + 'px DotGothic16, monospace';
+          ctx.lineWidth = Math.max(2, fs * 0.25); ctx.strokeStyle = '#1a1535'; ctx.strokeText(dt2, dx, dy);
+          ctx.fillStyle = '#ffcc3d'; ctx.fillText(dt2, dx, dy); ctx.globalAlpha = 1;
+        }
+      });
+    }
     // ワープの光の柱
     if (this.leaveT0 >= 0 && w.goal) {
       const k = Math.min(1, (now - this.leaveT0) / 1000), gx = w.goal.c * T, gy = w.goal.r * T;
@@ -748,6 +794,13 @@ const Board = {
     }
   }
   // 失敗の大きな表示を出す。down が真なら勇者を倒れた姿にする
+  // 仲間のアイ（と頭の上の札）が画面のどこにいるか（チュートリアルで照らすため）。いなければ null
+  // k2 番目の妖精の左端（マス座標の列 col は勇者のいる列）。0：勇者の左上、1：右上、2 以降はさらに左へ
+  ,fairyX(col, k2) {
+    const T = this.T, base = (col + 0.5) * T;
+    const x = k2 === 1 ? base + T * 0.35 : base - T * 0.95 - Math.max(0, k2 - 1) * T * 0.7;
+    return Math.max(0, x);
+  }
   // マップ（壁で埋めた余白を除く）が画面のどこにあるか
   ,mapRect() {
     const c = this.cv.getBoundingClientRect(), w = this.w;
@@ -760,6 +813,19 @@ const Board = {
       ,bottom
       ,width: right - left
       ,height: bottom - top
+    };
+  }
+  ,fairyRect() {
+    const w = this.w, loops = w && R.runner && R.runner.w === w ? (R.runner.ctx.loops || []) : [];
+    if (!(GAME.companions || []).length || !loops.length) return null;
+    const T = this.T, ps = this.to || this.pose, c0 = this.cv.getBoundingClientRect();
+    const xs = loops.map((_, k2) => this.fairyX(ps.c, k2)), fy = Math.max(0, ps.r * T - T * 0.42);
+    const left = c0.left + this.ox + Math.max(0, Math.min(...xs) - T * 0.2), right = c0.left + this.ox + Math.max(...xs) + T * 1.0;
+    return {
+      left
+      ,top: c0.top + this.oy + Math.max(0, fy - T * 0.5)
+      ,right
+      ,bottom: c0.top + this.oy + fy + T * 0.66
     };
   }
   ,fail(title, down) { this.failT0 = performance.now(); this.failTitle = title; this.failDown = down; const fb = $('failBanner'); fb.textContent = title; fb.hidden = false; }
