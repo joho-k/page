@@ -1132,7 +1132,8 @@ function doStep(silent) {
     else if (r.branch) { const k = r.branch.taken ? 'yes' : 'no'; markLoop(r.branch.from, r.branch.to, k); setMsg(esc(r.branch.msg), k); }
     else if (!R.keepBox) markLoop(0);
     R.keepBox = false;
-    Board.animateTo(S.speed === 4 ? 1 : Math.min(SPEEDS[S.speed] * 0.85, 320));
+    // 勇者の動きのアニメーション。速さ0（手動で1行ずつ）でも、ゆっくり動いて見えるようにする
+    Board.animateTo(S.speed === 4 ? 1 : S.speed === 0 ? 320 : Math.min(SPEEDS[S.speed] * 0.85, 320));
     renderIO();
   }
   if (r.branch && r.branch.taken) R.keepBox = true;
