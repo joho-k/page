@@ -642,8 +642,12 @@ const Board = {
       if (this.v && this.v.split) { // 合体スライム：小さなスライムを匹数ぶん並べ、1匹ずつHPを表示
         const { n, h } = this.v.split, s = T / 2, q = p / 2, off = n <= 2 ? T / 4 : 0;
         ctx.font = Math.max(7, Math.round(T * 0.26)) + 'px DotGothic16, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        // HP は手前（勇者に近い左の列）のスライムから減らす：左上 → 左下 → 右上 → 右下 の順に消える
+        const order = [
+          ...Array(n).keys()
+        ].sort((a, b) => (a % 2) - (b % 2) || a - b);
         for (let i = 0; i < n; i++) {
-          const hi = Math.max(0, Math.min(h, hp - i * h)); if (!hi) continue;
+          const rank = order.indexOf(i), hi = Math.max(0, Math.min(h, hp - (n - 1 - rank) * h)); if (!hi) continue;
           const x = c * T + (i % 2) * s + shake, y = r * T + Math.floor(i / 2) * s + off + bob;
           drawSprite(ctx, SPR.slime, PAL.slime, x, y, q);
           ctx.fillStyle = '#120f26'; ctx.fillRect(x + s * 0.55, y, s * 0.45, s * 0.42);
