@@ -101,6 +101,10 @@ button, input { font: inherit; color: inherit; }
 .tile.side-b .lbl { align-items: center; text-align: center; }
 .tile:hover:not(:disabled) .lbl { border-color: var(--teal); }
 .tile:disabled { cursor: not-allowed; }
+/* 地図の四角い印の上のボタン（見た目は地図の絵のまま。押せるときは枠を光らせる） */
+.pin { position: absolute; padding: 0; margin: 0; border: 2px solid transparent; background: none; cursor: pointer; }
+.pin:hover:not(:disabled), .pin:focus-visible { border-color: var(--teal); }
+.pin:disabled { cursor: not-allowed; }
 .tile:disabled .lbl { opacity: .6; }
 .tile .no { font-size: 11px; color: var(--teal); letter-spacing: .06em; display: flex; gap: 6px; align-items: center; }
 .tile .ttl { font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

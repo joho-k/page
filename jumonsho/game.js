@@ -1804,11 +1804,13 @@ function renderWorld() {
       ].map(k => '<span class="' + (k < n ? 'on' : '') + '">' + (k < n ? '★' : '☆') + '</span>').join('') + '</span>' +
       (st.id === nextId ? '<span class="badge">NEXT</span>' : st.tut ? '<span class="badge tut">新呪文</span>' : '') + '</span>' +
       '<span class="ttl">' + (open ? esc(st.title) : '？？？') + '</span>' +
-      '</span></button>';
+      '</span></button>' +
+      // 地図の四角い印（旗・勇者・石）の上にも、同じステージを開くボタンを重ねる
+      '<button class="pin" style="left:' + (q.x - T / 2) + 'px;top:' + (q.y - T / 2) + 'px;width:' + T + 'px;height:' + T + 'px" data-i="' + st.id + '"' + (open ? '' : ' disabled') + ' tabindex="-1" aria-hidden="true"></button>';
   }).join('');
   drawWorld(box.firstChild, L, list, nextId);
 }
-$('tiles').addEventListener('click', e => { const b = e.target.closest('.tile'); if (b && !b.disabled) go(+b.dataset.i); });
+$('tiles').addEventListener('click', e => { const b = e.target.closest('.tile, .pin'); if (b && !b.disabled) go(+b.dataset.i); });
 $('chPrev').addEventListener('click', () => { if (viewCh > 1) { viewCh--; renderSelect(); } });
 $('chNext').addEventListener('click', () => { if (!isLastChapter(viewCh) && chapterUnlocked(viewCh + 1)) { viewCh++; renderSelect(); } });
 // 「記録を消す」は、2.5 秒以内にもう一度押したときだけ消す（押しまちがい対策）
