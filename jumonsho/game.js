@@ -1115,7 +1115,7 @@ function showVariant(i) {
 function startRun(stepMode) {
   Sfx.ensure();
   if (R.running) {
-    if (!stepMode && S.speed === 0) { if (!R.waiting) doStep(); return; }
+    if (!stepMode && S.speed === 0) { if (!R.waiting) { doStep(); Coach.notify('step'); } return; }
     if (stepMode) { if (!R.paused) { R.paused = true; renderButtons(); setStatus('一時停止中'); return; } if (!R.waiting) doStep(); }
     else { R.paused = false; R.nextAt = 0; }
     renderButtons(); return;
@@ -1126,6 +1126,7 @@ function startRun(stepMode) {
   try { Lang.parse(R.src); } catch (e) { S.failed = true; showError(e); Sfx.play('fail'); return; }
   if (S.speed === 0) stepMode = true;
   R.running = true; R.finished = false; R.paused = stepMode; R.results = []; R.nextAt = 0; R.waiting = false;
+  R.tutRun = Coach.on; // チュートリアル中に始めた実行か（失敗したら、チュートリアルでもう一度挑戦させる）
   startVariant(0);
   if (stepMode) { setMsg('<b>1行ずつ</b>　押すたびに1行実行する。光っている行が、いま実行した行。', 'info'); doStep(); }
   else setMsg('呪文を実行中…', 'info');
@@ -1164,6 +1165,7 @@ function doStep(silent) {
     // 勇者の動きのアニメーション。速さ0（手動で1行ずつ）でも、ゆっくり動いて見えるようにする
     Board.animateTo(S.speed === 4 ? 1 : S.speed === 0 ? 320 : Math.min(SPEEDS[S.speed] * 0.85, 320));
     renderIO();
+    Coach.check(r.line);
   }
   if (r.branch && r.branch.taken) R.keepBox = true;
   return r.loopEnd ? 'loopend' : r.branch ? 'branch' : r.ev;
@@ -1217,6 +1219,8 @@ function failInfo(msg) {
 }
 // 実行の途中で失敗したとき（壁にぶつかった・崖から落ちた・書き方の誤り など）
 function failRun(e) {
+  if (Coach.on) Coach.end(); // 実行が終わったら、チュートリアルも終える
+  coachRetryLater();
   const w = R.runner.w;
   R.running = false; R.finished = true; R.paused = false; S.failed = true;
   R.results[R.vi] = false;
@@ -1242,6 +1246,7 @@ function showError(e, where) {
 // 1つのマップの呪文を最後まで実行したとき。クリア条件を満たしていれば、次のマップへ進むか、
 // すべてのマップを突破していればステージクリア。満たしていなければ失敗
 function finishVariant() {
+  if (Coach.on) Coach.end(); // 実行が終わったら、チュートリアルも終える
   const st = S.st, v = st.variants[R.vi], w = R.runner.w;
   Board.snap(); renderIO(); markLine(0, 0); markLoop(0);
   const why = checkGoal(st, v, w);
@@ -1252,6 +1257,7 @@ function finishVariant() {
     const [ft, down] = failInfo(why);
     Board.fail(ft, down);
     Sfx.play('gameover');
+    coachRetryLater();
     return;
   }
   R.results[R.vi] = true; renderTabs();
@@ -1498,6 +1504,26 @@ $('avModal').addEventListener('click', e => { if (e.target === $('avModal')) clo
 // wait のある手順は、その操作（空欄をタップ・選ぶ・実行）を Coach.notify で受けるまで次へ進まない。
 // STORY_TAGS の見出しは物語の場面として、それ以外は「新しい呪文」として表示する
 const STORY_TAGS = GAME.storyTags;
+// チュートリアルの文章や条件で使う、今の状態（変数・選んだ空欄の数）
+function coachCtx() {
+  const st = S.st, k = st && blankKeys(st)[0];
+  const pick = k != null && S.picks[k] != null ? Number(st.blanks[k].opts[S.picks[k]]) : null;
+  return {
+    vars: R.runner ? R.runner.ctx.vars : {}
+    ,pick
+    ,running: R.running
+    ,atGoal: !!(R.runner && R.runner.w.atGoal())
+    ,retry: Coach.retry
+  };
+}
+// チュートリアル中の実行が失敗したら、少し待ってから（失敗の演出を見せてから）、
+// マップを最初に戻し、選び直す手順からチュートリアルをやり直す
+function coachRetryLater() {
+  const st = S.st;
+  if (!R.tutRun || !st || !st.coach || cleared(st.id)) return;
+  R.tutRun = false;
+  setTimeout(() => { if (S.st === st && !R.running) Coach.restartAt(st, 'pick'); }, 2600);
+}
 const Coach = {
   on: false
   ,i: 0
@@ -1505,27 +1531,74 @@ const Coach = {
   // チュートリアルを始める（replay のとき＝ヒントから見直すときは、操作を待つ手順を飛ばす）。速さは 1 にする
   ,start(st, replay) {
     if (!st.coach) return;
-    this.steps = st.coach.filter(s => !replay || !s.wait);
+    st.coach.forEach(s => { delete s.reached; });
+    this.retry = false;
+    // replay（ヒントから見直すとき）は、操作を待つ手順と、実行中だけの説明（walk）を飛ばす
+    this.steps = st.coach.filter(s => !replay || (!s.wait && !s.walk));
     this.on = true; this.i = 0;
-    S.speed = 1; renderButtons();
+    // ふだんは速さ1。ステージに tutSpeed があればその速さ（0 なら手動で1行ずつ）
+    S.speed = !replay && st.tutSpeed != null ? st.tutSpeed : 1; renderButtons();
     $('coach').hidden = false;
     this.show();
   }
-  ,end() { this.on = false; $('coach').hidden = true; }
-  ,next() { this.i++; if (this.i >= this.steps.length) this.end(); else this.show(); }
+  // 「wait」が name の手順からやり直す（もう一度挑戦するとき）。空欄も選び直す
+  ,restartAt(st, name) {
+    const k = st.coach.findIndex(s => s.wait === name);
+    if (k < 0) return;
+    stopRun(true); S.picks = {}; S.cur = blankKeys(st)[0]; Ed.err = 0; renderCode(); renderChoices();
+    setMsg('<b>ミッション</b> ' + esc(st.brief), 'info'); $('failBanner').hidden = true;
+    this.start(st); this.retry = true; this.i = k; this.show();
+  }
+  ,end() { clearCodeMark(); this.on = false; $('coach').hidden = true; $('runBtn').classList.remove('coach-go'); document.querySelectorAll('#vars .coach-var').forEach(e => e.classList.remove('coach-var')); }
+  ,next() {
+    // auto のある手順を終えたら、その速さで自動の実行にもどす（手動で1行ずつ見せたあと、残りを自動で進める）
+    const cur = this.steps[this.i];
+    if (cur && cur.auto) { S.speed = cur.auto; if (R.running) { R.paused = false; R.nextAt = 0; } renderButtons(); }
+    this.i++; if (this.i >= this.steps.length) this.end(); else this.show();
+  }
   // 操作が行われたことを知らせてもらい、待っていた操作なら次の手順へ
-  ,notify(ev) { if (this.on && this.steps[this.i].wait === ev) this.next(); }
+  // until のある手順は、自動で実行しているあいだ吹き出しを隠して待ち、
+  // 決めた行で変数が決めた値になったら実行を止めて説明を出す（例：i が 6 になった＝最後の繰り返し）
+  ,check(line) {
+    const s = this.on && this.steps[this.i];
+    if (!s || !s.until || s.reached) return;
+    const u = s.until, v = R.runner && R.runner.ctx.vars[u.name];
+    const eq = u.eqPick ? coachCtx().pick : u.eq;
+    // orGoal：勇者が門の上に着いたときも止める（その先へ進むと門を通り過ぎてしまうので、直前で止める）
+    if (line === u.line && (v === eq || (u.orGoal && R.runner.w.atGoal()))) { s.reached = true; R.paused = true; renderButtons(); $('coach').hidden = false; this.show(); }
+  }
+  ,notify(ev) {
+    if (!this.on) return;
+    const s = this.steps[this.i];
+    if (s.wait !== ev) return;
+    // need があれば、決められた選択肢を選んだときだけ次へ進む（ちがうときは、そのことを知らせる）
+    // needMsg があれば、選んだ選択肢ごとに、なぜちがうのかを吹き出しで説明する
+    if (s.need && Object.keys(s.need).some(k => S.picks[k] !== s.need[k])) {
+      const k = Object.keys(s.need)[0], why = s.needMsg && s.needMsg[S.picks[k]];
+      if (why) $('coachText').textContent = why;
+      $('coachWait').innerHTML = '<span class="tri"></span>' + esc(s.needText || s.waitText); setMsg(esc(why || s.needText || s.waitText), 'err');
+      this.show(true); return;
+    }
+    this.next();
+  }
   // 今の手順を表示する。照らす場所（spot）と吹き出し（bubble）の位置を決める
   ,show() {
     if (!this.on) return;
     const s = this.steps[this.i], el = s.target ? document.querySelector(s.target) : null;
+    // cond を満たさない手順は飛ばす（選んだ数によって、その場面が来ないとき）
+    if (s.cond && !s.cond(coachCtx())) { this.next(); return; }
+    // until の手順は、条件を満たすまで吹き出しを出さない（自動で実行中）
+    if (s.until && !s.reached) { $('coach').hidden = true; return; }
+    $('coach').hidden = false;
+    // hiVar があれば、変数の欄のその変数を光らせる
+    document.querySelectorAll('#vars .var').forEach(e => { const n = e.querySelector('.n'); e.classList.toggle('coach-var', !!s.hiVar && !!n && n.textContent === s.hiVar); });
     $('coachStep').textContent = 'チュートリアル ' + (this.i + 1) + ' / ' + this.steps.length;
     const sk = $('coachSkill');
     if (s.skill) { const story = STORY_TAGS.includes(s.skill); sk.hidden = false; sk.className = 'skill' + (story ? ' story' : ''); sk.textContent = story ? '― ' + s.skill + ' ―' : '★ 新しい呪文：' + s.skill; }
     else sk.hidden = true;
-    $('coachText').textContent = s.text;
+    if (!keepText) $('coachText').textContent = typeof s.text === 'function' ? s.text(coachCtx()) : s.text;
     $('coachNext').hidden = !!s.wait;
-    $('coachNext').textContent = this.i === this.steps.length - 1 ? 'はじめる' : '次へ';
+    $('coachNext').textContent = s.auto ? '続ける' : this.i === this.steps.length - 1 ? 'はじめる' : '次へ';
     $('coachWait').innerHTML = s.wait ? '<span class="tri"></span>' + esc(s.waitText) : '';
     const spot = $('spot'), bub = $('bubble'), vw = window.innerWidth, vh = window.innerHeight, pad = 5;
     const sels = s.target ? [].concat(s.target) : [];

@@ -271,6 +271,9 @@ canvas#board { position: absolute; left: 50%; top: 50%; transform: translate(-50
 .bubble .row2 { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 .bubble .btn { font-size: 13px; padding: 4px 10px; }
 .bubble .wait { font-size: 12px; color: var(--accent-dk); }
+/* チュートリアルで押してほしい「実行」「次の行」ボタン：暗くせず、点滅させる */
+#runBtn.coach-go { position: relative; z-index: 41; animation: coachGo 1s ease-in-out infinite; }
+@keyframes coachGo { 50% { box-shadow: 0 0 0 4px var(--gold), 0 0 18px var(--gold); } }
 
 /* ---------- PC・横向きの画面 ---------- */
 @media (min-width: 760px) and (orientation: landscape) {
