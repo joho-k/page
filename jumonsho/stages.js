@@ -15,6 +15,7 @@ const GAME = {
   ,endingAfterReport: 'アルゴの国に平和がもどった。すべての冒険をやりとげた！' // 最後のステージが報告で終わるとき
   ,storyTags: [
     'プロローグ'
+    ,'新しい仲間'
     ,'最終章'
     ,'決戦'
   ] // チュートリアルで「物語の場面」として見せる見出し
@@ -364,6 +365,7 @@ const STAGES = [
     ,title: 'くりかえしの呪文'
     ,concept: '繰り返し'
     ,tut: true
+    ,tutSpeed: 0
     ,brief: '門まで6マス。繰り返しの回数を決めよう。'
     ,code: 'i を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n  進む()'
     ,blanks: {
@@ -398,12 +400,129 @@ const STAGES = [
         ,text: '新しい呪文「くりかえし」を覚えた！ 同じ呪文を何回も唱えられます。'
       }
       ,{
+        skill: '新しい仲間'
+        ,text: '洞窟の入り口で、小さな妖精が現れた！「わたしはアイ。呪文書では i と書くよ。くりかえしの呪文を唱えるとき、いま何回目かを数えてあげる！」'
+      }
+      ,{
         target: '.row[data-line="1"]'
-        ,text: 'この行が繰り返しの合図。i は回数を数える変数で、1, 2, 3, … と1ずつ増えていきます。'
+        ,text: 'この行が繰り返しの合図。アイが数えた回数は、呪文書では変数 i に入るよ。i は 1, 2, 3, … と1ずつ増えていく。'
       }
       ,{
         target: '.row[data-line="2"]'
         ,text: '左の線（|や⎿）で囲まれた行が「中身」です。中身が、決めた回数だけ繰り返されます。共通テストもこの線で範囲を表します。'
+      }
+      // ここから、手動（速さ0）で1行ずつ進めながら、繰り返しの動きを説明する。
+      // 盤面・変数の欄・メッセージ・その行をまとめて照らし、吹き出しはマップの絵に重ならないところに出す
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '勇者から門までは何マスかな？ 数えてみると6マス。だから進む() を6回繰り返せばいい。解答群から 6 を選ぼう。'
+        ,wait: 'pick'
+        ,need: {
+          'ア': 2
+        }
+        ,needText: '6 を選ぼう'
+        ,waitText: '解答群から 6 を選ぶ'
+        ,needMsg: {
+          0: '1 を入れると「1 から 1 まで」で1回だけ。門まで6マスあるよ。6 を選ぼう。'
+          ,1: '5 を入れると「1 から 5 まで」で5回。1マス足りないね。6 を選ぼう。'
+          ,3: '7 を入れると「1 から 7 まで」で7回。門を通り過ぎてしまう。6 を選ぼう。'
+        }
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '空欄に 6 が入った。「実行」を押そう。今回は速さ0（手動）なので、「次の行」を押すたびに1行ずつ止まりながら進むよ。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,text: '繰り返しの行を実行した。アイが回数を数えはじめて、i に 1 が入った（光っているところ）。i は「6 まで」以下なので、これから中身を実行する。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '中身の 進む() を実行して、勇者が1マス進んだ。中身はこの1行だけなので、これで1回目はおしまい。次は繰り返しの行に戻るよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: '繰り返しの行に戻ってきた。「1 ずつ増やしながら」と書いてあるので、i は 1 増えて 2 になった。2 はまだ「6 まで」以下なので、もう一度中身を実行する。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '2回目の 進む()。「中身を実行 → i を 1 増やす → 6 まで以下か調べる」をくり返すんだ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: 'i が 3 になった。ここからは自動で進めよう。i が 6 になったら、もう一度止めるよ。'
+        ,walk: true
+        ,auto: 1
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,until: {
+          line: 1
+          ,name: 'i'
+          ,eq: 6
+        }
+        ,text: 'i が 6 になった。「6 まで」繰り返すので、これが最後（6回目）の繰り返しだ！ 中身の 進む() で、ちょうど門に着くよ。'
+        ,walk: true
+        ,auto: 1
       }
     ]
   }
