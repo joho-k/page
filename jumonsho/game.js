@@ -676,6 +676,11 @@ const Board = {
       ctx.fillText(String(hp), bx + bw / 2, by + bh / 2 + 0.5);
     }
     // 勇者：ぶつかる・攻撃する・ワープ・落下・やられた の演出を位置や回転、大きさ、色に反映して描く
+    // labelVar があれば、その変数と同じ番号のラベル（マスの番号）を金色で囲む（例：i ＝ 勇者が立つマスの番号）
+    if (this.v && this.v.labelVar && this.v.labels && R.runner && R.runner.w === w) {
+      const val = R.runner.ctx.vars[this.v.labelVar], lb = this.v.labels.find(x => x.text === String(val));
+      if (lb) { ctx.strokeStyle = C.gold; ctx.lineWidth = Math.max(2, p * 1.5); const bw = T * 0.62, bh = T * 0.5; ctx.strokeRect(lb.c * T + T / 2 - bw / 2, 2.25 * T, bw, bh); }
+    }
     const ps = this.current(now);
     if (this.sayText != null) { if (this.sayHide && now > this.sayUntil) this.say(null); else this.placeSpeech(); }
     let ox = 0, oy = 0;

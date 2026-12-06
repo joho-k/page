@@ -724,6 +724,175 @@ const STAGES = [
   }
   ,{
     ch: 2
+    ,title: 'とびとびの坑道'
+    ,concept: '2 ずつ増やす'
+    ,tutSpeed: 0
+    ,brief: 'スライムは 2, 4, 6, 8 番のマス。i を勇者が立つマスの番号（1, 3, 5, 7）にするには、何ずつ増やす？'
+    ,code: 'i を 1 から 7 まで {ア} ずつ増やしながら繰り返す:\n  攻撃する()\n  進む()\n  進む()'
+    ,blanks: {
+      'ア': {
+        opts: [
+          '1'
+          ,'2'
+          ,'3'
+          ,'7'
+        ]
+        ,ans: 1
+      }
+    }
+    // マスの番号（1〜9）を盤面に表示する。スライムは偶数の番号のマス、勇者は奇数の番号のマスに立つ
+    ,variants: [
+      Object.assign(corr('#S1.1.1.1G#'), {
+        labels: [
+          1
+          ,2
+          ,3
+          ,4
+          ,5
+          ,6
+          ,7
+          ,8
+          ,9
+        ].map(n => ({
+          c: n
+          ,text: String(n)
+        }))
+        ,labelVar: 'i'
+      })
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '2 ずつ増やす繰り返し'
+      ,text: '「i を 1 から 7 まで 2 ずつ増やしながら繰り返す:」では、i は 1, 3, 5, 7 と 2 ずつ増えて、4回繰り返します。1回の繰り返しで勇者は2マス進むので、i はいつも勇者の立つマスの番号になります。'
+    }
+    ,hints: [
+      '1回の繰り返しで、勇者は「攻撃して2マス進む」。勇者が立つマスの番号は 1, 3, 5, 7 と、とびとびに変わります。'
+      ,'1, 3, 5, 7 と 2 ずつ増やせば4回。スライム4体をちょうど倒して、9番のマスの門に着きます。'
+    ]
+    ,point: '増やす幅が 1 でない繰り返しは、i の値（1, 3, 5, 7）を書き出して回数を数えるのが確実。i を「場所の番号」として使う考え方は、配列でも大事になります。'
+    ,coach: [
+      // マスの番号と i を見くらべながら、1行ずつ確かめる。合っているかは最後まで実行してわかる
+      {
+        target: '#boardArea'
+        ,bubbleAt: '#boardArea'
+        ,text: '坑道のマスには 1 から 9 までの番号がついている。スライムがいるのは 2, 4, 6, 8 番のマス。勇者は 1 番のマスにいる。'
+      }
+      ,{
+        target: '#codePanel'
+        ,text: '中身は「攻撃する → 進む → 進む」。1回の繰り返しで、目の前のスライムを倒して2マス進む。だから勇者は 1, 3, 5, 7 番のマスと、とびとびに進むよ。'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => c.retry ? '残念！ もう一度挑戦しよう。i が、勇者の立つマスの番号（1, 3, 5, 7）と同じになるには、i を何ずつ増やせばいい？ 予想して選ぼう。' : 'i が、勇者の立つマスの番号（1, 3, 5, 7）と同じになるようにしたい。i を何ずつ増やせばいいかな？ 予想して選ぼう。'
+        ,wait: 'pick'
+        ,waitText: '予想して選ぶ'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => '「' + c.pick + '」を選んだね。i と勇者のマスがそろうか、1行ずつ確かめよう。「実行」を押そう。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,withBoard: true
+        ,text: 'i に 1 が入った。勇者が立っているのも 1 番のマス（金色の枠）。i と勇者のマスが同じだね。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '目の前（2 番のマス）のスライムを攻撃！'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="3"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '進む() で 2 番のマスへ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="4"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: 'もう一度 進む() で 3 番のマスへ。これで1回目の中身はおしまい。次は繰り返しの行に戻るよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,withBoard: true
+        ,hiCode: {
+          line: 1
+          ,text: c => 'ア' + c.pick + ' ずつ増やしながら'
+        }
+        ,cond: c => c.running && c.vars.i !== 1
+        ,text: c => '「' + c.pick + ' ずつ増やしながら」なので、i は ' + c.pick + ' 増えて ' + c.vars.i + ' になった。' + (c.vars.i === 3 ? '勇者も 3 番のマス。i と勇者のマスがぴったり合っているね！' : 'でも勇者は 3 番のマスにいる。i と勇者のマスがずれてしまった…')
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiCode: {
+          line: 1
+          ,text: c => 'ア' + c.pick + ' ずつ増やしながら'
+        }
+        ,cond: c => c.running && c.vars.i === 1
+        ,text: c => '「' + c.pick + ' ずつ」だと、i は 1 の次が ' + (1 + c.pick) + ' になって「7 まで」を超えるので、1回だけで繰り返しが終わってしまった。スライムはまだ残っている…'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,cond: c => c.running
+        ,text: 'ここからは自動で進めよう。最後まで実行すると、どうなるかな？'
+        ,walk: true
+        ,auto: 1
+      }
+    ]
+  }
+  ,{
+    ch: 2
     ,title: '洞窟の階段'
     ,concept: '繰り返しの中身'
     ,brief: '階段状の坑道。5行で「1段」のぼる。'
