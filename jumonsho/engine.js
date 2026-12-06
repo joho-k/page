@@ -1151,7 +1151,8 @@ function makeRunner(st, vi, src) {
       if (r.done) return {
         done: true
       };
-      const key = r.value.line + '|' + JSON.stringify(ctx.vars) + '|' + (ctx.depth ? JSON.stringify(ctx.scope) + ctx.depth : '') + '|' + w.r + ',' + w.c + ',' + w.d + '|' + w.sig() + '|' + w.output.length;
+      // 繰り返し終了の知らせ（loopEnd）は、同じ行の「繰り返しの始め」とは別の状態として数える
+      const key = (r.value.loopEnd ? 'E' : '') + r.value.line + '|' + JSON.stringify(ctx.vars) + '|' + (ctx.depth ? JSON.stringify(ctx.scope) + ctx.depth : '') + '|' + w.r + ',' + w.c + ',' + w.d + '|' + w.sig() + '|' + w.output.length;
       if (seen.has(key)) throw new Lang.SpellError('同じ動きが終わらずに繰り返されている（無限ループ）。条件を見直そう', r.value.line);
       seen.add(key);
       const ev = w.ev; w.ev = null;
