@@ -530,6 +530,7 @@ const STAGES = [
     ch: 2
     ,title: '長い坑道'
     ,concept: '繰り返しの回数'
+    ,tutSpeed: 0
     ,brief: '門まで8マス。今度は i が 0 から始まる。'
     ,code: 'i を 0 から {ア} まで 1 ずつ増やしながら繰り返す:\n  進む()'
     ,blanks: {
@@ -554,10 +555,135 @@ const STAGES = [
       ,text: 'i が 0 から始まると、0, 1, 2, … と数えます。回数は「まで」の数より1つ多くなります。'
     }
     ,hints: [
-      '8回繰り返したい。0 から数えると最後はいくつ？'
+      '8回繰り返したい。i が 0 のとき1歩目、i が 1 のとき2歩目。じゃあ8歩目のときの i の値は？'
       ,'0, 1, …, 7 で8回です。'
     ]
     ,point: '「0 から 7 まで」は8回。0 から始まると回数が1つずれるのは、試験でよく狙われるポイントです。'
+    ,coach: [
+      // i が 0 から始まる繰り返し。空欄は答えを教えずに予想して選び、実行しながら1行ずつ確かめる。
+      // 合っているかどうかは、最後まで実行した結果（門にちょうど着くか）で初めてわかる
+      {
+        target: '.row[data-line="1"]'
+        ,text: '今度は i が 0 から始まる繰り返し。0 から数えると、繰り返す回数はどうなるかな？'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => c.retry ? '残念！ もう一度挑戦しよう。門までは8マス、i は 0 から数え始める。今度は空欄にいくつを入れる？ 予想して選んでみよう。' : '門までは8マス。進む() を8回繰り返したい。i は 0 から数え始めるよ。空欄にはいくつが入るかな？ 予想して選んでみよう。合っているかは、最後まで実行してのお楽しみ。'
+        ,wait: 'pick'
+        ,waitText: '予想して選ぶ'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => '「' + c.pick + '」を選んだね。何回繰り返すことになるか、1行ずつ確かめよう。「実行」を押そう。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,text: c => '繰り返しが始まった。変数 i が用意されて、i に 0 が入った。0 は「' + c.pick + ' まで」以下なので、中身を実行する。i が 0 のときが1回目だよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '進む() で1マス進んだ。これが1回目。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,cond: c => c.vars.i === 1 && c.running
+        ,text: '「1 ずつ増やしながら」なので、i は 1 増えて 1 になった。i が 1 のときが2回目。i の値と回数が1つずれているね。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,cond: c => c.vars.i === 1 && c.running
+        ,text: '2回目の 進む()。このずれが、0 から数えるときのポイント。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,cond: c => c.running && c.pick === 0
+        ,text: '「0 から 0 まで」なので、i が 0 のときの1回だけで、繰り返しが終わってしまった。門まではまだ7マスある。このあとどうなるかな？'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,cond: c => c.running && c.vars.i < c.pick
+        ,text: c => 'i が ' + c.vars.i + ' になった。ここからは自動で進めよう。i が ' + c.pick + ' になったら止めるよ。'
+        ,walk: true
+        ,auto: 1
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,until: {
+          line: 1
+          ,name: 'i'
+          ,eqPick: true
+          ,orGoal: true
+        }
+        ,text: c => c.atGoal ? 'i が ' + c.vars.i + ' になった。勇者はもう門の上にいるね。でも「' + c.pick + ' まで」なので、i が ' + c.vars.i + ' のときも中身の 進む() を実行する（' + (c.vars.i + 1) + ' 回目）。このまま進むとどうなるかな？' : 'i が ' + c.pick + ' になった。「' + c.pick + ' まで」なので、これが最後の繰り返し。i は 0, 1, 2, …, ' + c.pick + ' と変わってきたから、これで ' + (c.pick + 1) + ' 回目だ。門まで8マス、勇者はちょうど門に着くかな？'
+        ,walk: true
+        ,auto: 1
+      }
+    ]
   }
   ,{
     ch: 2
