@@ -152,7 +152,6 @@ button, input { font: inherit; color: inherit; }
 .status { font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
 .status:empty { display: none; }
 .board-area { position: relative; flex: 1; min-height: 0; background: var(--code-bg); border: 2px solid var(--shadow); overflow: hidden; }
-.board-area::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
 /* 失敗したときに盤面の中央に出る大きな表示と、表示する() の吹き出し */
 .fail-banner { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 2; padding: 8px 12px; background: rgba(18,8,24,.92); border-block: 2px solid var(--danger); color: #ff6b85; text-shadow: 2px 2px 0 #5a0a1e; font-size: clamp(16px, 5vw, 26px); line-height: 1.3; text-align: center; animation: bannerIn .35s .25s both; }
 @keyframes bannerIn { from { opacity: 0; transform: translateY(-50%) scaleY(.2); } to { opacity: 1; transform: translateY(-50%) scaleY(1); } }
