@@ -453,10 +453,12 @@ const Board = {
   ,layout() {
     const w = this.w; if (!w) return;
     const area = $('boardArea');
-    const W = Math.max(40, area.clientWidth - 8), H = Math.max(40, area.clientHeight - 8);
+    const W = Math.max(40, area.clientWidth), H = Math.max(40, area.clientHeight);
     this.T = Math.max(6, Math.min(64, Math.floor(Math.min(W / w.cols, H / w.rows))));
     this.dpr = Math.min(3, window.devicePixelRatio || 1);
-    const pw = w.cols * this.T, ph = w.rows * this.T;
+    // canvas は盤面の枠いっぱいにする。マップは中央に置き（ox, oy だけずらす）、まわりの余白は壁のタイルで埋める
+    const pw = W, ph = H;
+    this.ox = Math.floor((W - w.cols * this.T) / 2); this.oy = Math.floor((H - w.rows * this.T) / 2);
     for (const c of [
       this.cv
       ,this.layer
@@ -467,10 +469,17 @@ const Board = {
   // 動かないもの（床・壁・崖・空・塔・ラベル）を layer に描く
   ,renderLayer() {
     const w = this.w, T = this.T, p = T / 16, g = this.layer.getContext('2d'), th = this.theme;
-    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.clearRect(0, 0, w.cols * T, w.rows * T);
-    for (let r = 0; r < w.rows; r++) for (let c = 0; c < w.cols; c++) {
-      const ch = w.cell(r, c), x = c * T, y = r * T, seed = (r * 7 + c * 13) % 5;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.layer.width, this.layer.height);
+    g.setTransform(this.dpr, 0, 0, this.dpr, this.ox * this.dpr, this.oy * this.dpr);
+    // マップの外（余白）も、ずらした分だけ広げてタイルを描く
+    const r0 = -Math.ceil(this.oy / T), r1 = w.rows - 1 + Math.ceil(this.oy / T) + 1, c0 = -Math.ceil(this.ox / T), c1 = w.cols - 1 + Math.ceil(this.ox / T) + 1;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const inside = r >= 0 && r < w.rows && c >= 0 && c < w.cols, x = c * T, y = r * T, seed = (((r % 5) + 5) * 7 + ((c % 5) + 5) * 13) % 5;
+      // マップの外で、崖（O）のまっすぐ先にあるマスは、谷の続き（暗い穴）にする
+      // マップの外で、いちばん近いマスが空（-）なら空を続ける
+      let ch = w.cell(r, c);
+      if (!inside) { const rr = Math.max(0, Math.min(w.rows - 1, r)), cc = Math.max(0, Math.min(w.cols - 1, c)); if (w.cell(rr, cc) === 'O' && (r === rr || c === cc)) { g.fillStyle = '#05030c'; g.fillRect(x, y, T, T); continue; } if (w.cell(rr, cc) === '-') ch = '-'; }
       if (ch === '#') {
         // 壁：章の配色に合わせて、レンガ・岩・木のどれかを描く
         if (th.wall === 'brick') {
@@ -613,7 +622,7 @@ const Board = {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.cv.width, this.cv.height);
     ctx.drawImage(this.layer, sh * this.dpr, 0);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, sh * this.dpr, 0);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, (sh + this.ox) * this.dpr, this.oy * this.dpr);
     if (w.goal) {
       // 光の門：色がめぐる四角い輪
       const gx = w.goal.c * T, gy = w.goal.r * T, ph = Math.floor(now / 160);
@@ -727,12 +736,27 @@ const Board = {
     }
     // 失敗したときは、赤く光らせてから画面を暗くする
     if (this.failT0 >= 0) {
-      const t = now - this.failT0, W = w.cols * T, H = w.rows * T;
+      const t = now - this.failT0, W = this.cv.width / this.dpr, H = this.cv.height / this.dpr;
+      ctx.translate(-this.ox, -this.oy); // 失敗の色は、枠全体にかける
       if (t < 450) { ctx.fillStyle = 'rgba(255,40,70,' + (0.45 * (1 - t / 450)) + ')'; ctx.fillRect(0, 0, W, H); }
       ctx.fillStyle = 'rgba(10,4,20,' + Math.min(0.55, t / 700) + ')'; ctx.fillRect(0, 0, W, H);
     }
   }
   // 失敗の大きな表示を出す。down が真なら勇者を倒れた姿にする
+  // マップ（壁で埋めた余白を除く）が画面のどこにあるか
+  ,mapRect() {
+    const c = this.cv.getBoundingClientRect(), w = this.w;
+    if (!w) return c;
+    const left = c.left + this.ox, top = c.top + this.oy, right = left + w.cols * this.T, bottom = top + w.rows * this.T;
+    return {
+      left
+      ,top
+      ,right
+      ,bottom
+      ,width: right - left
+      ,height: bottom - top
+    };
+  }
   ,fail(title, down) { this.failT0 = performance.now(); this.failTitle = title; this.failDown = down; const fb = $('failBanner'); fb.textContent = title; fb.hidden = false; }
   // 表示する() の吹き出しを勇者の上に出す（text が null なら消す）
   ,say(text) {
@@ -750,7 +774,7 @@ const Board = {
     if (el.hidden || !this.w) return;
     const area = $('boardArea'), ar = area.getBoundingClientRect(), cr = this.cv.getBoundingClientRect();
     const ps = this.pose, T = this.T;
-    const hx = cr.left - ar.left + (ps.c + 0.5) * T, top = cr.top - ar.top + ps.r * T;
+    const hx = cr.left - ar.left + this.ox + (ps.c + 0.5) * T, top = cr.top - ar.top + this.oy + ps.r * T;
     const w = el.offsetWidth, hgt = el.offsetHeight;
     let left = Math.max(6, Math.min(ar.width - w - 6, hx - w / 2));
     let y = top - hgt - 8, below = false;
