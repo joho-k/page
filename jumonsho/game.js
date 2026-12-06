@@ -2179,5 +2179,5 @@ renderSound();
 viewCh = maxChapter();
 renderSelect();
 if (/^#stage-\d+$/.test(location.hash)) route();
-else if (!cleared(0)) go(0);
+else if (!cleared(0) && !ALL_OPEN) go(0); // 確認用（ALL_OPEN）のときは、プロローグを自動では始めない
 requestAnimationFrame(frame);
