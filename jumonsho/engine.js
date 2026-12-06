@@ -904,7 +904,6 @@ function towerVariant(arr) {
     map: [
       sky
       ,sky
-      ,sky
       ,'#S' + '.'.repeat(n - 1) + '#'
       ,'#'.repeat(n + 2)
     ]
@@ -914,7 +913,7 @@ function towerVariant(arr) {
     }
     ,towers: arr
     ,target: {
-      r: 3
+      r: 2
       ,c: 1 + best
     }
     ,answer: String(arr[best])

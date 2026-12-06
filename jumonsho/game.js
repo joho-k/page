@@ -524,7 +524,8 @@ const Board = {
     }
     // 塔のステージ：配列 Takasa の高さの塔と、その値・添字を描く
     if (this.v && this.v.towers) {
-      const arr = this.v.towers, bottom = 3 * T, unit = (bottom - T * 0.75) / 10;
+      // 塔は、勇者が歩く行（下から2行目）の上に立てる。空の行の高さに合わせて大きさを決める
+      const arr = this.v.towers, bottom = (w.rows - 2) * T, unit = (bottom - T * 0.75) / 10;
       g.textAlign = 'center'; g.textBaseline = 'bottom';
       arr.forEach((h, i) => {
         const cx = (1 + i) * T, bw = T * 0.62, bx = cx + (T - bw) / 2, bh = h * unit;
@@ -535,7 +536,7 @@ const Board = {
         g.fillStyle = C.gold; g.font = Math.round(T * 0.5) + 'px DotGothic16, monospace';
         g.fillText(String(h), cx + T / 2, bottom - bh - 2);
         g.fillStyle = C.ink; g.font = Math.round(T * 0.34) + 'px DotGothic16, monospace';
-        g.textBaseline = 'middle'; g.fillText('[' + i + ']', cx + T / 2, 4.5 * T); g.textBaseline = 'bottom';
+        g.textBaseline = 'middle'; g.fillText('[' + i + ']', cx + T / 2, (w.rows - 0.5) * T); g.textBaseline = 'bottom';
       });
     }
     // 配列のステージ：マスの上に添字のラベル（[0] や HP[1]）を描く

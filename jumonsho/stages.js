@@ -219,7 +219,7 @@ const STAGES = [
     ,title: 'ジグザグ道'
     ,concept: '順次'
     ,brief: '左、右と曲がる道。2つの空欄を埋めよう。'
-    ,code: '進む()\n進む()\n{ア}\n進む()\n進む()\n{イ}\n進む()\n進む()'
+    ,code: '進む()\n進む()\n{ア}\n進む()\n{イ}\n進む()\n進む()'
     ,blanks: {
       'ア': {
         opts: M3
@@ -231,7 +231,7 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FFLFFRFF')
+      routeMap(1, 'FFLFRFF')
     ]
     ,goal: {
       reach: true
@@ -289,7 +289,7 @@ const STAGES = [
     ,title: 'ゴブリンの見張り'
     ,concept: '順次'
     ,brief: '曲がった先にゴブリン（HP2）。2回攻撃しないと倒せない。'
-    ,code: '進む()\n進む()\n{ア}\n{イ}\n攻撃する()\n進む()\n進む()'
+    ,code: '進む()\n{ア}\n進む()\n左を向く()\n{イ}\n攻撃する()\n進む()\n進む()'
     ,fixed: [
       'ア'
     ]
@@ -304,7 +304,7 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FFRF2F')
+      routeMap(1, 'FRFLF2F')
     ]
     ,goal: {
       reach: true
@@ -314,8 +314,8 @@ const STAGES = [
       ,text: 'HP2の魔物は2回攻撃すると倒せます。攻撃する() を2行続けて書きます。'
     }
     ,hints: [
-      'ゴブリンは曲がり角の先、下にいます。まず向きを変えます。'
-      ,'右を向いてから、攻撃を2回。'
+      '下へ1マス進んでから左を向くと、目の前にゴブリンがいます。'
+      ,'ゴブリンのHPは2。攻撃する() を2回。'
     ]
     ,point: '同じ命令が何行続くかを数えるのも順次構造の読み取りです。次の章では、これを短く書く「繰り返し」を覚えます。'
   }
@@ -481,8 +481,8 @@ const STAGES = [
     ch: 2
     ,title: '洞窟の階段'
     ,concept: '繰り返しの中身'
-    ,brief: '階段状の坑道。4行で「1段」のぼる。'
-    ,code: 'i を 1 から 4 まで 1 ずつ増やしながら繰り返す:\n  進む()\n  {ア}\n  進む()\n  {イ}'
+    ,brief: '階段状の坑道。5行で「1段」のぼる。'
+    ,code: 'i を 1 から 3 まで 1 ずつ増やしながら繰り返す:\n  進む()\n  進む()\n  {ア}\n  進む()\n  {イ}'
     ,fixed: [
       'イ'
     ]
@@ -497,7 +497,7 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FLFR'.repeat(4))
+      routeMap(1, 'FFLFR'.repeat(3))
     ]
     ,goal: {
       reach: true
@@ -507,7 +507,7 @@ const STAGES = [
       ,text: '⎿ のついた行が、繰り返しの範囲の最後です。'
     }
     ,hints: [
-      '1段は「右へ1マス→上へ1マス」。'
+      '1段は「右へ2マス→上へ1マス」。'
       ,'右向き→上向きは「左を向く」、上向き→右向きに戻すのは「右を向く」。'
     ]
     ,point: '共通テストでは範囲を「|」と「⎿」で表します。⎿ のある行で範囲が終わることを必ず確かめよう。'
@@ -761,8 +761,8 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FF1FRFFLFF2FLFFRF')
-      ,routeMap(2, 'FFLF1FFRFFRF2FFLF')
+      routeMap(1, 'F1FRFLF2FLFRF')
+      ,routeMap(1, 'FLF1RFF2FRFLF')
     ]
     ,goal: {
       reach: true
@@ -1547,8 +1547,8 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FFFRFF1FLFFFLFF2FFRFFFRFF1FLFFLFFF')
-      ,routeMap(2, 'FFLF2FFFRFFRFF1FLFFFFLFF1FRFFRF')
+      routeMap(1, 'FFRFLFF1FLFRFF2F')
+      ,routeMap(1, 'FLFRFF2FRFLFF1F')
     ]
     ,goal: {
       reach: true
@@ -1754,22 +1754,22 @@ const STAGES = [
     ,variants: [
       hosuuVariant([
         3
-        ,2
+        ,1
         ,4
         ,1
       ])
       ,hosuuVariant([
         2
+        ,1
         ,3
         ,1
         ,2
-        ,3
       ])
       ,hosuuVariant([
-        5
+        4
         ,1
         ,2
-        ,4
+        ,2
       ])
     ]
     ,goal: {
@@ -1812,8 +1812,8 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FF1FRFF2FLFFF3FRFF7F')
-      ,routeMap(2, 'F2FFLFF1FFRF3FFLFF9F')
+      routeMap(1, 'FF1FRF2LFF3FLF7RFF')
+      ,routeMap(1, 'F2FLF1RFF3FRF9LF')
     ]
     ,goal: {
       reach: true
