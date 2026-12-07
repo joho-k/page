@@ -448,15 +448,17 @@ const Board = {
   ,flashes: new Map()
   ,slashes: []
   // 新しいマップを表示する（演出もすべて消す）
-  ,set(world, variant, theme) { this.w = world; this.v = variant; if (theme) this.theme = THEMES[theme]; this.layout(); this.snap(); this.parts = []; this.slashes = []; this.failT0 = -1; this.leaveT0 = -1; this.fallT0 = -1; $('failBanner').hidden = true; this.say(null); }
+  ,set(world, variant, theme) { this.cpLast = undefined; this.cpT0 = 0; this.w = world; this.v = variant; if (theme) this.theme = THEMES[theme]; this.layout(); this.snap(); this.parts = []; this.slashes = []; this.failT0 = -1; this.leaveT0 = -1; this.fallT0 = -1; $('failBanner').hidden = true; this.say(null); }
   // 盤面の枠に入る、いちばん大きなマスの大きさを決める。高解像度の画面では dpr 倍で描いてくっきりさせる
   ,layout() {
     const w = this.w; if (!w) return;
     const area = $('boardArea');
-    const W = Math.max(40, area.clientWidth - 8), H = Math.max(40, area.clientHeight - 8);
+    const W = Math.max(40, area.clientWidth), H = Math.max(40, area.clientHeight);
     this.T = Math.max(6, Math.min(64, Math.floor(Math.min(W / w.cols, H / w.rows))));
     this.dpr = Math.min(3, window.devicePixelRatio || 1);
-    const pw = w.cols * this.T, ph = w.rows * this.T;
+    // canvas は盤面の枠いっぱいにする。マップは中央に置き（ox, oy だけずらす）、まわりの余白は壁のタイルで埋める
+    const pw = W, ph = H;
+    this.ox = Math.floor((W - w.cols * this.T) / 2); this.oy = Math.floor((H - w.rows * this.T) / 2);
     for (const c of [
       this.cv
       ,this.layer
@@ -467,10 +469,17 @@ const Board = {
   // 動かないもの（床・壁・崖・空・塔・ラベル）を layer に描く
   ,renderLayer() {
     const w = this.w, T = this.T, p = T / 16, g = this.layer.getContext('2d'), th = this.theme;
-    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.clearRect(0, 0, w.cols * T, w.rows * T);
-    for (let r = 0; r < w.rows; r++) for (let c = 0; c < w.cols; c++) {
-      const ch = w.cell(r, c), x = c * T, y = r * T, seed = (r * 7 + c * 13) % 5;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.layer.width, this.layer.height);
+    g.setTransform(this.dpr, 0, 0, this.dpr, this.ox * this.dpr, this.oy * this.dpr);
+    // マップの外（余白）も、ずらした分だけ広げてタイルを描く
+    const r0 = -Math.ceil(this.oy / T), r1 = w.rows - 1 + Math.ceil(this.oy / T) + 1, c0 = -Math.ceil(this.ox / T), c1 = w.cols - 1 + Math.ceil(this.ox / T) + 1;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const inside = r >= 0 && r < w.rows && c >= 0 && c < w.cols, x = c * T, y = r * T, seed = (((r % 5) + 5) * 7 + ((c % 5) + 5) * 13) % 5;
+      // マップの外で、崖（O）のまっすぐ先にあるマスは、谷の続き（暗い穴）にする
+      // マップの外で、いちばん近いマスが空（-）なら空を続ける
+      let ch = w.cell(r, c);
+      if (!inside) { const rr = Math.max(0, Math.min(w.rows - 1, r)), cc = Math.max(0, Math.min(w.cols - 1, c)); if (w.cell(rr, cc) === 'O' && (r === rr || c === cc)) { g.fillStyle = '#05030c'; g.fillRect(x, y, T, T); continue; } if (w.cell(rr, cc) === '-') ch = '-'; }
       if (ch === '#') {
         // 壁：章の配色に合わせて、レンガ・岩・木のどれかを描く
         if (th.wall === 'brick') {
@@ -524,7 +533,8 @@ const Board = {
     }
     // 塔のステージ：配列 Takasa の高さの塔と、その値・添字を描く
     if (this.v && this.v.towers) {
-      const arr = this.v.towers, bottom = 3 * T, unit = (bottom - T * 0.75) / 10;
+      // 塔は、勇者が歩く行（下から2行目）の上に立てる。空の行の高さに合わせて大きさを決める
+      const arr = this.v.towers, bottom = (w.rows - 2) * T, unit = (bottom - T * 0.75) / 10;
       g.textAlign = 'center'; g.textBaseline = 'bottom';
       arr.forEach((h, i) => {
         const cx = (1 + i) * T, bw = T * 0.62, bx = cx + (T - bw) / 2, bh = h * unit;
@@ -535,7 +545,7 @@ const Board = {
         g.fillStyle = C.gold; g.font = Math.round(T * 0.5) + 'px DotGothic16, monospace';
         g.fillText(String(h), cx + T / 2, bottom - bh - 2);
         g.fillStyle = C.ink; g.font = Math.round(T * 0.34) + 'px DotGothic16, monospace';
-        g.textBaseline = 'middle'; g.fillText('[' + i + ']', cx + T / 2, 4.5 * T); g.textBaseline = 'bottom';
+        g.textBaseline = 'middle'; g.fillText('[' + i + ']', cx + T / 2, (w.rows - 0.5) * T); g.textBaseline = 'bottom';
       });
     }
     // 配列のステージ：マスの上に添字のラベル（[0] や HP[1]）を描く
@@ -612,7 +622,7 @@ const Board = {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.cv.width, this.cv.height);
     ctx.drawImage(this.layer, sh * this.dpr, 0);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, sh * this.dpr, 0);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, (sh + this.ox) * this.dpr, this.oy * this.dpr);
     if (w.goal) {
       // 光の門：色がめぐる四角い輪
       const gx = w.goal.c * T, gy = w.goal.r * T, ph = Math.floor(now / 160);
@@ -642,8 +652,12 @@ const Board = {
       if (this.v && this.v.split) { // 合体スライム：小さなスライムを匹数ぶん並べ、1匹ずつHPを表示
         const { n, h } = this.v.split, s = T / 2, q = p / 2, off = n <= 2 ? T / 4 : 0;
         ctx.font = Math.max(7, Math.round(T * 0.26)) + 'px DotGothic16, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        // HP は手前（勇者に近い左の列）のスライムから減らす：左上 → 左下 → 右上 → 右下 の順に消える
+        const order = [
+          ...Array(n).keys()
+        ].sort((a, b) => (a % 2) - (b % 2) || a - b);
         for (let i = 0; i < n; i++) {
-          const hi = Math.max(0, Math.min(h, hp - i * h)); if (!hi) continue;
+          const rank = order.indexOf(i), hi = Math.max(0, Math.min(h, hp - (n - 1 - rank) * h)); if (!hi) continue;
           const x = c * T + (i % 2) * s + shake, y = r * T + Math.floor(i / 2) * s + off + bob;
           drawSprite(ctx, SPR.slime, PAL.slime, x, y, q);
           ctx.fillStyle = '#120f26'; ctx.fillRect(x + s * 0.55, y, s * 0.45, s * 0.42);
@@ -662,6 +676,11 @@ const Board = {
       ctx.fillText(String(hp), bx + bw / 2, by + bh / 2 + 0.5);
     }
     // 勇者：ぶつかる・攻撃する・ワープ・落下・やられた の演出を位置や回転、大きさ、色に反映して描く
+    // labelVar があれば、その変数と同じ番号のラベル（マスの番号）を金色で囲む（例：i ＝ 勇者が立つマスの番号）
+    if (this.v && this.v.labelVar && this.v.labels && R.runner && R.runner.w === w) {
+      const val = R.runner.ctx.vars[this.v.labelVar], lb = this.v.labels.find(x => x.text === String(val));
+      if (lb) { ctx.strokeStyle = C.gold; ctx.lineWidth = Math.max(2, p * 1.5); const bw = T * 0.62, bh = T * 0.5; ctx.strokeRect(lb.c * T + T / 2 - bw / 2, 2.25 * T, bw, bh); }
+    }
     const ps = this.current(now);
     if (this.sayText != null) { if (this.sayHide && now > this.sayUntil) this.say(null); else this.placeSpeech(); }
     let ox = 0, oy = 0;
@@ -697,6 +716,52 @@ const Board = {
       drawSprite(ctx, SPR.hero, pal, -T / 2, -T / 2, p);
       ctx.restore();
     }
+    // 仲間の妖精：繰り返しを実行しているあいだ、繰り返し1つにつき1体が勇者のそばに浮かんで回数を見せる。
+    // 外側の繰り返しはアイ（勇者の左上）、内側はジェイ（右上）。頭の上の札は「変数名 ｜ 値」、条件の繰り返しは「回数 ｜ 何回目」
+    const cps = GAME.companions || [], loops = cps.length && R.runner && R.runner.w === w ? (R.runner.ctx.loops || []) : [];
+    const tags = loops.map(l => l.v != null ? [
+      l.v
+      ,l.scope[l.v]
+    ] : [
+      '回数'
+      ,l.count
+    ]).filter(([, v]) => typeof v === 'number');
+    if (tags.length && alpha > 0) {
+      const s2 = T * 0.62, q = s2 / 16, fs = Math.max(8, Math.round(T * 0.3)), bh = fs * 1.2;
+      this.cpLast = this.cpLast || {};
+      tags.forEach(([nm, cv], k2) => {
+        const cp = cps[k2 % cps.length]; if (!SPR[cp.sprite]) return;
+        const bobA = Math.sin(now / 220 + k2 * 1.7) * T * 0.05;
+        const fx = this.fairyX(ps.c + ox, k2), fy = Math.max(0, (ps.r + oy) * T - T * 0.42 + bobA);
+        drawSprite(ctx, SPR[cp.sprite], PAL[cp.sprite], fx, fy, q);
+        // 値が変わったら、札をはずませて、増えた分（+1 など）を浮かび上がらせる
+        const key = k2 + ':' + nm, st = this.cpLast[key] || (this.cpLast[key] = {
+          v: cv
+          ,t0: 0
+          ,d: 0
+        });
+        if (st.v !== cv) { st.d = cv - st.v; st.v = cv; st.t0 = now; }
+        const k = st.t0 ? (now - st.t0) / 500 : 1, pop = k >= 0 && k < 1 ? 1 + 0.45 * Math.sin(k * Math.PI) : 1;
+        // 札は変数の欄と同じ形：左に名前、右に値
+        const tx = String(cv);
+        ctx.font = fs + 'px DotGothic16, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const nw = ctx.measureText(nm).width + fs * 0.6, vw2 = ctx.measureText(tx).width + fs * 0.6, bw = nw + vw2;
+        const cx = fx + s2 * 0.5, cy = Math.max(bh * pop / 2, fy - bh * 0.55);
+        ctx.save(); ctx.translate(cx, cy); ctx.scale(pop, pop);
+        ctx.fillStyle = '#1a1535'; ctx.fillRect(-bw / 2 - 1, -bh / 2 - 1, bw + 2, bh + 2);
+        ctx.fillStyle = '#41d6be'; ctx.fillRect(-bw / 2, -bh / 2, nw, bh);
+        ctx.fillStyle = k >= 0 && k < 1 ? '#ffcc3d' : '#fffdf2'; ctx.fillRect(-bw / 2 + nw, -bh / 2, vw2, bh);
+        ctx.fillStyle = '#062a24'; ctx.fillText(nm, -bw / 2 + nw / 2, 0.5);
+        ctx.fillStyle = '#1a1535'; ctx.fillText(tx, -bw / 2 + nw + vw2 / 2, 0.5);
+        ctx.restore();
+        if (k >= 0 && k < 1 && st.d) {
+          const dt2 = (st.d > 0 ? '+' : '') + st.d, dx = cx + bw * 0.5 + fs * 1.1, dy = Math.max(fs, cy - k * T * 0.5);
+          ctx.globalAlpha = 1 - k * k; ctx.font = Math.round(fs * 1.5) + 'px DotGothic16, monospace';
+          ctx.lineWidth = Math.max(2, fs * 0.25); ctx.strokeStyle = '#1a1535'; ctx.strokeText(dt2, dx, dy);
+          ctx.fillStyle = '#ffcc3d'; ctx.fillText(dt2, dx, dy); ctx.globalAlpha = 1;
+        }
+      });
+    }
     // ワープの光の柱
     if (this.leaveT0 >= 0 && w.goal) {
       const k = Math.min(1, (now - this.leaveT0) / 1000), gx = w.goal.c * T, gy = w.goal.r * T;
@@ -722,12 +787,47 @@ const Board = {
     }
     // 失敗したときは、赤く光らせてから画面を暗くする
     if (this.failT0 >= 0) {
-      const t = now - this.failT0, W = w.cols * T, H = w.rows * T;
+      const t = now - this.failT0, W = this.cv.width / this.dpr, H = this.cv.height / this.dpr;
+      ctx.translate(-this.ox, -this.oy); // 失敗の色は、枠全体にかける
       if (t < 450) { ctx.fillStyle = 'rgba(255,40,70,' + (0.45 * (1 - t / 450)) + ')'; ctx.fillRect(0, 0, W, H); }
       ctx.fillStyle = 'rgba(10,4,20,' + Math.min(0.55, t / 700) + ')'; ctx.fillRect(0, 0, W, H);
     }
   }
   // 失敗の大きな表示を出す。down が真なら勇者を倒れた姿にする
+  // 仲間のアイ（と頭の上の札）が画面のどこにいるか（チュートリアルで照らすため）。いなければ null
+  // k2 番目の妖精の左端（マス座標の列 col は勇者のいる列）。0：勇者の左上、1：右上、2 以降はさらに左へ
+  ,fairyX(col, k2) {
+    const T = this.T, base = (col + 0.5) * T;
+    const x = k2 === 1 ? base + T * 0.35 : base - T * 0.95 - Math.max(0, k2 - 1) * T * 0.7;
+    return Math.max(0, x);
+  }
+  // マップ（壁で埋めた余白を除く）が画面のどこにあるか
+  ,mapRect() {
+    const c = this.cv.getBoundingClientRect(), w = this.w;
+    if (!w) return c;
+    const left = c.left + this.ox, top = c.top + this.oy, right = left + w.cols * this.T, bottom = top + w.rows * this.T;
+    return {
+      left
+      ,top
+      ,right
+      ,bottom
+      ,width: right - left
+      ,height: bottom - top
+    };
+  }
+  ,fairyRect() {
+    const w = this.w, loops = w && R.runner && R.runner.w === w ? (R.runner.ctx.loops || []) : [];
+    if (!(GAME.companions || []).length || !loops.length) return null;
+    const T = this.T, ps = this.to || this.pose, c0 = this.cv.getBoundingClientRect();
+    const xs = loops.map((_, k2) => this.fairyX(ps.c, k2)), fy = Math.max(0, ps.r * T - T * 0.42);
+    const left = c0.left + this.ox + Math.max(0, Math.min(...xs) - T * 0.2), right = c0.left + this.ox + Math.max(...xs) + T * 1.0;
+    return {
+      left
+      ,top: c0.top + this.oy + Math.max(0, fy - T * 0.5)
+      ,right
+      ,bottom: c0.top + this.oy + fy + T * 0.66
+    };
+  }
   ,fail(title, down) { this.failT0 = performance.now(); this.failTitle = title; this.failDown = down; const fb = $('failBanner'); fb.textContent = title; fb.hidden = false; }
   // 表示する() の吹き出しを勇者の上に出す（text が null なら消す）
   ,say(text) {
@@ -745,7 +845,7 @@ const Board = {
     if (el.hidden || !this.w) return;
     const area = $('boardArea'), ar = area.getBoundingClientRect(), cr = this.cv.getBoundingClientRect();
     const ps = this.pose, T = this.T;
-    const hx = cr.left - ar.left + (ps.c + 0.5) * T, top = cr.top - ar.top + ps.r * T;
+    const hx = cr.left - ar.left + this.ox + (ps.c + 0.5) * T, top = cr.top - ar.top + this.oy + ps.r * T;
     const w = el.offsetWidth, hgt = el.offsetHeight;
     let left = Math.max(6, Math.min(ar.width - w - 6, hx - w / 2));
     let y = top - hgt - 8, below = false;
@@ -1086,7 +1186,7 @@ function showVariant(i) {
 function startRun(stepMode) {
   Sfx.ensure();
   if (R.running) {
-    if (!stepMode && S.speed === 0) { if (!R.waiting) doStep(); return; }
+    if (!stepMode && S.speed === 0) { if (!R.waiting) { doStep(); Coach.notify('step'); } return; }
     if (stepMode) { if (!R.paused) { R.paused = true; renderButtons(); setStatus('一時停止中'); return; } if (!R.waiting) doStep(); }
     else { R.paused = false; R.nextAt = 0; }
     renderButtons(); return;
@@ -1097,6 +1197,7 @@ function startRun(stepMode) {
   try { Lang.parse(R.src); } catch (e) { S.failed = true; showError(e); Sfx.play('fail'); return; }
   if (S.speed === 0) stepMode = true;
   R.running = true; R.finished = false; R.paused = stepMode; R.results = []; R.nextAt = 0; R.waiting = false;
+  R.tutRun = Coach.on; // チュートリアル中に始めた実行か（失敗したら、チュートリアルでもう一度挑戦させる）
   startVariant(0);
   if (stepMode) { setMsg('<b>1行ずつ</b>　押すたびに1行実行する。光っている行が、いま実行した行。', 'info'); doStep(); }
   else setMsg('呪文を実行中…', 'info');
@@ -1132,8 +1233,10 @@ function doStep(silent) {
     else if (r.branch) { const k = r.branch.taken ? 'yes' : 'no'; markLoop(r.branch.from, r.branch.to, k); setMsg(esc(r.branch.msg), k); }
     else if (!R.keepBox) markLoop(0);
     R.keepBox = false;
-    Board.animateTo(S.speed === 4 ? 1 : Math.min(SPEEDS[S.speed] * 0.85, 320));
+    // 勇者の動きのアニメーション。速さ0（手動で1行ずつ）でも、ゆっくり動いて見えるようにする
+    Board.animateTo(S.speed === 4 ? 1 : S.speed === 0 ? 320 : Math.min(SPEEDS[S.speed] * 0.85, 320));
     renderIO();
+    Coach.check(r.line);
   }
   if (r.branch && r.branch.taken) R.keepBox = true;
   return r.loopEnd ? 'loopend' : r.branch ? 'branch' : r.ev;
@@ -1187,6 +1290,8 @@ function failInfo(msg) {
 }
 // 実行の途中で失敗したとき（壁にぶつかった・崖から落ちた・書き方の誤り など）
 function failRun(e) {
+  if (Coach.on) Coach.end(); // 実行が終わったら、チュートリアルも終える
+  coachRetryLater();
   const w = R.runner.w;
   R.running = false; R.finished = true; R.paused = false; S.failed = true;
   R.results[R.vi] = false;
@@ -1212,6 +1317,7 @@ function showError(e, where) {
 // 1つのマップの呪文を最後まで実行したとき。クリア条件を満たしていれば、次のマップへ進むか、
 // すべてのマップを突破していればステージクリア。満たしていなければ失敗
 function finishVariant() {
+  if (Coach.on) Coach.end(); // 実行が終わったら、チュートリアルも終える
   const st = S.st, v = st.variants[R.vi], w = R.runner.w;
   Board.snap(); renderIO(); markLine(0, 0); markLoop(0);
   const why = checkGoal(st, v, w);
@@ -1222,6 +1328,7 @@ function finishVariant() {
     const [ft, down] = failInfo(why);
     Board.fail(ft, down);
     Sfx.play('gameover');
+    coachRetryLater();
     return;
   }
   R.results[R.vi] = true; renderTabs();
@@ -1341,7 +1448,13 @@ function renderHint() {
 }
 $('hintBtn').addEventListener('click', () => { renderHint(); $('hintModal').hidden = false; $('hintClose').focus(); });
 $('hintClose').addEventListener('click', () => { $('hintModal').hidden = true; });
-$('replayBtn').addEventListener('click', () => { $('hintModal').hidden = true; Coach.start(S.st, true); });
+// 「チュートリアルをもう一度」：空欄と実行を最初の状態に戻して、操作を待つ手順もふくめて最初からやり直す
+$('replayBtn').addEventListener('click', () => {
+  $('hintModal').hidden = true;
+  stopRun(true); S.picks = {}; S.cur = blankKeys(S.st)[0]; Ed.err = 0;
+  renderCode(); renderChoices(); setMsg('<b>ミッション</b> ' + esc(S.st.brief), 'info');
+  Coach.start(S.st);
+});
 // 呪文の一覧（書き方の早見表）：[覚える章, 見出し, 書き方, 説明]。
 // まだ行っていない章の呪文は「？？？」で隠す
 const REF = [
@@ -1468,6 +1581,52 @@ $('avModal').addEventListener('click', e => { if (e.target === $('avModal')) clo
 // wait のある手順は、その操作（空欄をタップ・選ぶ・実行）を Coach.notify で受けるまで次へ進まない。
 // STORY_TAGS の見出しは物語の場面として、それ以外は「新しい呪文」として表示する
 const STORY_TAGS = GAME.storyTags;
+// 呪文書の line 行目の中の文字列 text を、光らせる枠（.coach-code）で囲む。見つかれば true
+function markCodeText(line, text) {
+  const row = document.querySelector('#codeView .row[data-line="' + line + '"] .txt'); if (!row) return false;
+  const full = row.textContent, at = full.indexOf(text); if (at < 0) return false;
+  // 文字の位置から、その文字が入っているテキストノードと、その中の位置を求める
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); const pos = []; let n, k = 0;
+  while ((n = walker.nextNode())) { pos.push([
+    n
+    ,k
+  ]); k += n.length; }
+  const find = i => { for (const [node, st] of pos) if (i <= st + node.length && i >= st) return [
+    node
+    ,i - st
+  ]; return null; };
+  const a = find(at), b = find(at + text.length); if (!a || !b) return false;
+  const range = document.createRange(); range.setStart(a[0], a[1]); range.setEnd(b[0], b[1]);
+  // 空欄のボタンの途中で切らないよう、空欄はボタンごと囲む
+  const ba = a[0].parentElement.closest('.blank'), bb = b[0].parentElement.closest('.blank');
+  if (ba) range.setStartBefore(ba); if (bb) range.setEndAfter(bb);
+  const wrap = document.createElement('span'); wrap.className = 'coach-code';
+  wrap.appendChild(range.extractContents()); range.insertNode(wrap);
+  return true;
+}
+function clearCodeMark() {
+  document.querySelectorAll('#codeView .coach-code').forEach(w => { const p = w.parentNode; while (w.firstChild) p.insertBefore(w.firstChild, w); p.removeChild(w); });
+}
+// チュートリアルの文章や条件で使う、今の状態（変数・選んだ空欄の数）
+function coachCtx() {
+  const st = S.st, k = st && blankKeys(st)[0];
+  const pick = k != null && S.picks[k] != null ? Number(st.blanks[k].opts[S.picks[k]]) : null;
+  return {
+    vars: R.runner ? R.runner.ctx.vars : {}
+    ,pick
+    ,running: R.running
+    ,atGoal: !!(R.runner && R.runner.w.atGoal())
+    ,retry: Coach.retry
+  };
+}
+// チュートリアル中の実行が失敗したら、少し待ってから（失敗の演出を見せてから）、
+// マップを最初に戻し、選び直す手順からチュートリアルをやり直す
+function coachRetryLater() {
+  const st = S.st;
+  if (!R.tutRun || !st || !st.coach || cleared(st.id)) return;
+  R.tutRun = false;
+  setTimeout(() => { if (S.st === st && !R.running) Coach.restartAt(st, 'pick'); }, 2600);
+}
 const Coach = {
   on: false
   ,i: 0
@@ -1475,33 +1634,110 @@ const Coach = {
   // チュートリアルを始める（replay のとき＝ヒントから見直すときは、操作を待つ手順を飛ばす）。速さは 1 にする
   ,start(st, replay) {
     if (!st.coach) return;
-    this.steps = st.coach.filter(s => !replay || !s.wait);
+    st.coach.forEach(s => { delete s.reached; });
+    this.retry = false;
+    // replay（ヒントから見直すとき）は、操作を待つ手順と、実行中だけの説明（walk）を飛ばす
+    this.steps = st.coach.filter(s => !replay || (!s.wait && !s.walk));
     this.on = true; this.i = 0;
-    S.speed = 1; renderButtons();
+    // ふだんは速さ1。ステージに tutSpeed があればその速さ（0 なら手動で1行ずつ）
+    S.speed = !replay && st.tutSpeed != null ? st.tutSpeed : 1; renderButtons();
     $('coach').hidden = false;
     this.show();
   }
-  ,end() { this.on = false; $('coach').hidden = true; }
-  ,next() { this.i++; if (this.i >= this.steps.length) this.end(); else this.show(); }
+  // 「wait」が name の手順からやり直す（もう一度挑戦するとき）。空欄も選び直す
+  ,restartAt(st, name) {
+    const k = st.coach.findIndex(s => s.wait === name);
+    if (k < 0) return;
+    stopRun(true); S.picks = {}; S.cur = blankKeys(st)[0]; Ed.err = 0; renderCode(); renderChoices();
+    setMsg('<b>ミッション</b> ' + esc(st.brief), 'info'); $('failBanner').hidden = true;
+    this.start(st); this.retry = true; this.i = k; this.show();
+  }
+  ,end() { clearCodeMark(); this.on = false; $('coach').hidden = true; $('runBtn').classList.remove('coach-go'); document.querySelectorAll('#vars .coach-var').forEach(e => e.classList.remove('coach-var')); }
+  ,next() {
+    // auto のある手順を終えたら、その速さで自動の実行にもどす（手動で1行ずつ見せたあと、残りを自動で進める）
+    const cur = this.steps[this.i];
+    if (cur && cur.auto) { S.speed = cur.auto; if (R.running) { R.paused = false; R.nextAt = 0; } renderButtons(); }
+    this.i++; if (this.i >= this.steps.length) this.end(); else this.show();
+  }
   // 操作が行われたことを知らせてもらい、待っていた操作なら次の手順へ
-  ,notify(ev) { if (this.on && this.steps[this.i].wait === ev) this.next(); }
+  // until のある手順は、自動で実行しているあいだ吹き出しを隠して待ち、
+  // 決めた行で変数が決めた値になったら実行を止めて説明を出す（例：i が 6 になった＝最後の繰り返し）
+  ,check(line) {
+    const s = this.on && this.steps[this.i];
+    if (!s || !s.until || s.reached) return;
+    const u = s.until, v = R.runner && R.runner.ctx.vars[u.name];
+    const eq = u.eqPick ? coachCtx().pick : u.eq;
+    // orGoal：勇者が門の上に着いたときも止める（その先へ進むと門を通り過ぎてしまうので、直前で止める）
+    if (line === u.line && (v === eq || (u.orGoal && R.runner.w.atGoal()))) { s.reached = true; R.paused = true; renderButtons(); $('coach').hidden = false; this.show(); }
+  }
+  ,notify(ev) {
+    if (!this.on) return;
+    const s = this.steps[this.i];
+    if (s.wait !== ev) return;
+    // need があれば、決められた選択肢を選んだときだけ次へ進む（ちがうときは、そのことを知らせる）
+    // needMsg があれば、選んだ選択肢ごとに、なぜちがうのかを吹き出しで説明する
+    if (s.need && Object.keys(s.need).some(k => S.picks[k] !== s.need[k])) {
+      const k = Object.keys(s.need)[0], why = s.needMsg && s.needMsg[S.picks[k]];
+      if (why) $('coachText').textContent = why;
+      $('coachWait').innerHTML = '<span class="tri"></span>' + esc(s.needText || s.waitText); setMsg(esc(why || s.needText || s.waitText), 'err');
+      this.show(true); return;
+    }
+    this.next();
+  }
   // 今の手順を表示する。照らす場所（spot）と吹き出し（bubble）の位置を決める
-  ,show() {
+  ,show(keepText) {
     if (!this.on) return;
     const s = this.steps[this.i], el = s.target ? document.querySelector(s.target) : null;
+    // cond を満たさない手順は飛ばす（選んだ数によって、その場面が来ないとき）
+    if (s.cond && !s.cond(coachCtx())) { this.next(); return; }
+    // until の手順は、条件を満たすまで吹き出しを出さない（自動で実行中）
+    if (s.until && !s.reached) { $('coach').hidden = true; return; }
+    $('coach').hidden = false;
+    // hiVar があれば、変数の欄のその変数を光らせる
+    document.querySelectorAll('#vars .var').forEach(e => { const n = e.querySelector('.n'); e.classList.toggle('coach-var', !!s.hiVar && !!n && n.textContent === s.hiVar); });
     $('coachStep').textContent = 'チュートリアル ' + (this.i + 1) + ' / ' + this.steps.length;
     const sk = $('coachSkill');
     if (s.skill) { const story = STORY_TAGS.includes(s.skill); sk.hidden = false; sk.className = 'skill' + (story ? ' story' : ''); sk.textContent = story ? '― ' + s.skill + ' ―' : '★ 新しい呪文：' + s.skill; }
     else sk.hidden = true;
-    $('coachText').textContent = s.text;
+    if (!keepText) $('coachText').textContent = typeof s.text === 'function' ? s.text(coachCtx()) : s.text;
     $('coachNext').hidden = !!s.wait;
-    $('coachNext').textContent = this.i === this.steps.length - 1 ? 'はじめる' : '次へ';
+    $('coachNext').textContent = s.auto ? '続ける' : this.i === this.steps.length - 1 ? 'はじめる' : '次へ';
     $('coachWait').innerHTML = s.wait ? '<span class="tri"></span>' + esc(s.waitText) : '';
     const spot = $('spot'), bub = $('bubble'), vw = window.innerWidth, vh = window.innerHeight, pad = 5;
-    const sels = s.target ? [].concat(s.target) : [];
-    for (const sel of sels) { const e = document.querySelector(sel); if (e) revealInCode(e); }
+    // 変数を光らせる手順（hiVar）では、その変数だけを照らして、ほかは暗くする
+    // ただし、自動で進めて止めた場面（until）は、勇者の位置も大事なので、盤面とその変数をいっしょに照らす
+    const hvOn = s.hiVar && document.querySelector('#vars .var.coach-var');
+    // hiCode があれば、呪文書のその部分（例：「1 ずつ増やしながら」）も光らせる（i が増えた理由）
+    clearCodeMark();
+    const hcOn = s.hiCode && markCodeText(s.hiCode.line, typeof s.hiCode.text === 'function' ? s.hiCode.text(coachCtx()) : s.hiCode.text);
+    // 照らす場所は、いくつかのまとまり（穴）に分けられる。まとまりごとに、その範囲をまとめて照らす
+    // withBoard のときも、盤面とその変数をいっしょに照らす（マスの番号と見くらべたいとき）
+    const holes = hvOn ? [
+      s.until || s.withBoard ? [
+        '#boardArea'
+        ,'#vars .var.coach-var'
+      ] : [
+        '#vars .var.coach-var'
+      ]
+    ] : [
+      s.target ? [].concat(s.target) : []
+    ];
+    if (hcOn) holes.push([
+      '#codeView .coach-code'
+    ]);
+    // 仲間の変数（i）を光らせるときは、盤面のアイも照らす
+    if (hvOn && (GAME.companions || []).length && !(s.until || s.withBoard)) holes.push([
+      '@fairy'
+    ]);
+    const sels = [].concat(...holes);
+    for (const sel of sels) { if (sel[0] === '@') continue; const e = document.querySelector(sel); if (e) revealInCode(e); }
     // 要素の画面上の範囲。呪文書の中の要素は、呪文書の見えている範囲に切りそろえる
     const rectOf = sel => {
+      if (sel === '@fairy') { const f = Board.fairyRect(); return f && {
+        ...f
+        ,width: f.right - f.left
+        ,height: f.bottom - f.top
+      }; }
       const e = document.querySelector(sel); if (!e) return null;
       const r = e.getBoundingClientRect(), cv = $('codeView');
       if (!cv.contains(e)) return r;
@@ -1516,21 +1752,29 @@ const Coach = {
         ,height: bottom - top
       };
     };
-    const rs = sels.map(rectOf).filter(Boolean);
-    let r = null;
-    if (rs.length) {
-      r = {
-        left: Math.min(...rs.map(x => x.left))
-        ,top: Math.min(...rs.map(x => x.top))
-        ,right: Math.max(...rs.map(x => x.right))
-        ,bottom: Math.max(...rs.map(x => x.bottom))
-      };
-      r.width = r.right - r.left; r.height = r.bottom - r.top;
-      spot.style.left = (r.left - pad) + 'px'; spot.style.top = (r.top - pad) + 'px';
-      spot.style.width = (r.width + pad * 2) + 'px'; spot.style.height = (r.height + pad * 2) + 'px';
-    } else {
-      spot.style.left = vw / 2 + 'px'; spot.style.top = vh / 2 + 'px'; spot.style.width = '0px'; spot.style.height = '0px';
-    }
+    const union = list => list.length ? {
+      left: Math.min(...list.map(x => x.left))
+      ,top: Math.min(...list.map(x => x.top))
+      ,right: Math.max(...list.map(x => x.right))
+      ,bottom: Math.max(...list.map(x => x.bottom))
+    } : null;
+    // 呪文書の中の一部を照らす穴は、となりの文字にかからないよう余白を小さくする
+    const padOf = h => h.length === 1 && h[0] === '#codeView .coach-code' ? 1 : pad;
+    const hr = holes.map(h => { const x = union(h.map(rectOf).filter(Boolean)), q = padOf(h); return x && {
+      left: x.left - q
+      ,top: x.top - q
+      ,right: x.right + q
+      ,bottom: x.bottom + q
+    }; }).filter(Boolean);
+    let r = union(holes.map(h => union(h.map(rectOf).filter(Boolean))).filter(Boolean));
+    if (r) { r.width = r.right - r.left; r.height = r.bottom - r.top; }
+    // まわりを暗くし、照らす場所だけ穴をあける（穴はいくつでもよい）
+    $('dim').style.clipPath = 'path(evenodd, "M0 0H' + vw + 'V' + vh + 'H0Z' + hr.map(x => 'M' + x.left + ' ' + x.top + 'H' + x.right + 'V' + x.bottom + 'H' + x.left + 'Z').join('') + '")';
+    [
+      spot
+      ,$('spot2')
+      ,$('spot3')
+    ].forEach((e, k) => { const x = hr[k]; e.hidden = !x; if (x) { e.style.left = x.left + 'px'; e.style.top = x.top + 'px'; e.style.width = (x.right - x.left) + 'px'; e.style.height = (x.bottom - x.top) + 'px'; } });
     const bw = bub.offsetWidth, bh = bub.offsetHeight;
     let top, left;
     if (!r) { top = (vh - bh) / 2; left = (vw - bw) / 2; }
@@ -1572,14 +1816,70 @@ const Coach = {
         ,Math.max(8, Math.min(vw - bw - 8, l))
       ];
       let best = cands.map(fitV).find(([t, l]) => !hits(t, l));
+      // 入りきらなければ、照らしている場所と「実行」ボタンだけを避ける（ボタンを隠すと次へ進めない）
+      if (!best) { const rb = rectOf('#runBtn'); avoid.length = 1; if (rb && rb.width && !sels.includes('#runBtn')) avoid.push(rb); best = cands.map(fitV).find(([t, l]) => !hits(t, l)); }
+      // それでもだめなら、照らしている場所に重なってもよいので「実行」ボタンだけを避ける
+      if (!best) { const rb = rectOf('#runBtn'); if (rb && rb.width && !sels.includes('#runBtn')) { avoid.length = 0; avoid.push(rb); best = cands.map(fitV).find(([t, l]) => !hits(t, l)); } }
       if (!best) { avoid.length = 1; best = cands.map(fitV).find(([t, l]) => !hits(t, l)) || fitV(cands[0]); }
       [top, left] = best;
     }
+    // bubbleAt があるときは、マップの絵（勇者・通路・門）に重ならない場所に吹き出しを置く。
+    // 絵の上の空き（画面上の見出しも使ってよい）→ 絵の下の空き（変数の欄の上まで）の順に探し、
+    // 入らなければ吹き出しの文字を小さくして、もう一度探す
+    bub.classList.remove('compact');
+    if (s.bubbleAt) {
+      const place = () => {
+        const c = Board.mapRect(), a = rectOf(s.bubbleAt), h = bub.offsetHeight, w = bub.offsetWidth;
+        const lx = Math.max(8, Math.min(vw - w - 8, (a && a.width ? a.left + (a.width - w) / 2 : (vw - w) / 2)));
+        if (c.top - 6 - h >= 4) return [
+          c.top - 6 - h
+          ,lx
+        ]; // 絵の上
+        const lim = a && a.width ? a.bottom : vh;
+        if (c.bottom + 6 + h <= lim) return [
+          c.bottom + 6
+          ,lx
+        ]; // 絵の下（盤面の枠の中）
+        return null;
+      };
+      let at = place();
+      if (!at) { bub.classList.add('compact'); at = place(); }
+      if (!at) { const c = Board.mapRect(); at = [
+        Math.max(4, c.top - 6 - bub.offsetHeight)
+        ,Math.max(8, (vw - bub.offsetWidth) / 2)
+      ]; }
+      [top, left] = at;
+    }
+    // 「実行」「次の行」を待つ手順では、そのボタンを暗くせずに浮かび上がらせて点滅させる
+    $('runBtn').classList.toggle('coach-go', s.wait === 'run' || s.wait === 'step');
     bub.style.top = top + 'px'; bub.style.left = left + 'px';
     if (!s.wait) $('coachNext').focus();
   }
 };
 $('coachNext').addEventListener('click', () => Coach.next());
+// チュートリアル中は、吹き出しと、照らしている場所（その手順で押すボタンを含む）のほかは押せないようにする
+function coachAllows(el) {
+  if (!Coach.on || !el) return true;
+  if (el.closest && el.closest('#bubble')) return true;
+  const s = Coach.steps[Coach.i];
+  if (!s || !s.wait) return false; // 説明だけの手順は「次へ」しか押せない
+  const sels = [].concat(s.target || []);
+  if (s.wait === 'run' || s.wait === 'step') sels.push('#runBtn'); // 実行・次の行を待つ手順では、そのボタンも押せる
+  return sels.some(sel => [
+    ...document.querySelectorAll(sel)
+  ].some(t => t.contains(el)));
+}
+for (const type of [
+  'pointerdown'
+  ,'mousedown'
+  ,'touchstart'
+  ,'click'
+]) {
+  document.addEventListener(type, e => { if (!coachAllows(e.target)) { e.preventDefault(); e.stopPropagation(); } }, {
+    capture: true
+    ,passive: false
+  });
+}
 
 // ---------- ステージ地図 ----------
 // ステージ地図で表示している章
@@ -1774,11 +2074,13 @@ function renderWorld() {
       ].map(k => '<span class="' + (k < n ? 'on' : '') + '">' + (k < n ? '★' : '☆') + '</span>').join('') + '</span>' +
       (st.id === nextId ? '<span class="badge">NEXT</span>' : st.tut ? '<span class="badge tut">新呪文</span>' : '') + '</span>' +
       '<span class="ttl">' + (open ? esc(st.title) : '？？？') + '</span>' +
-      '</span></button>';
+      '</span></button>' +
+      // 地図の四角い印（旗・勇者・石）の上にも、同じステージを開くボタンを重ねる
+      '<button class="pin" style="left:' + (q.x - T / 2) + 'px;top:' + (q.y - T / 2) + 'px;width:' + T + 'px;height:' + T + 'px" data-i="' + st.id + '"' + (open ? '' : ' disabled') + ' tabindex="-1" aria-hidden="true"></button>';
   }).join('');
   drawWorld(box.firstChild, L, list, nextId);
 }
-$('tiles').addEventListener('click', e => { const b = e.target.closest('.tile'); if (b && !b.disabled) go(+b.dataset.i); });
+$('tiles').addEventListener('click', e => { const b = e.target.closest('.tile, .pin'); if (b && !b.disabled) go(+b.dataset.i); });
 $('chPrev').addEventListener('click', () => { if (viewCh > 1) { viewCh--; renderSelect(); } });
 $('chNext').addEventListener('click', () => { if (!isLastChapter(viewCh) && chapterUnlocked(viewCh + 1)) { viewCh++; renderSelect(); } });
 // 「記録を消す」は、2.5 秒以内にもう一度押したときだけ消す（押しまちがい対策）
@@ -1851,6 +2153,12 @@ for (const id of [
 
 // キーボード操作（PC）：0〜5 で選択肢を選ぶ、矢印キーで空欄を切り替える、Enter で実行、Esc でダイアログを閉じる
 document.addEventListener('keydown', e => {
+  // チュートリアル中は、待っている操作のキー（実行・次の行は Enter、選ぶ手順は 0〜5）と、吹き出しのボタンだけ受けつける
+  if (Coach.on && !(e.target.closest && e.target.closest('#bubble'))) {
+    const s = Coach.steps[Coach.i] || {};
+    const ok = (e.key === 'Enter' && (s.wait === 'run' || s.wait === 'step')) || (/^[0-5]$/.test(e.key) && s.wait === 'pick');
+    if (!ok) { if (e.key !== 'Tab') e.preventDefault(); return; }
+  }
   if (e.key === 'Escape') { if (anyModal()) closeModals(); return; }
   if ($('viewPlay').hidden || anyModal() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^[0-5]$/.test(e.key)) { e.preventDefault(); pick(+e.key); return; }
@@ -1871,5 +2179,5 @@ renderSound();
 viewCh = maxChapter();
 renderSelect();
 if (/^#stage-\d+$/.test(location.hash)) route();
-else if (!cleared(0)) go(0);
+else if (!cleared(0) && !ALL_OPEN) go(0); // 確認用（ALL_OPEN）のときは、プロローグを自動では始めない
 requestAnimationFrame(frame);

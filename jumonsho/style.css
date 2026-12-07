@@ -101,6 +101,10 @@ button, input { font: inherit; color: inherit; }
 .tile.side-b .lbl { align-items: center; text-align: center; }
 .tile:hover:not(:disabled) .lbl { border-color: var(--teal); }
 .tile:disabled { cursor: not-allowed; }
+/* 地図の四角い印の上のボタン（見た目は地図の絵のまま。押せるときは枠を光らせる） */
+.pin { position: absolute; padding: 0; margin: 0; border: 2px solid transparent; background: none; cursor: pointer; }
+.pin:hover:not(:disabled), .pin:focus-visible { border-color: var(--teal); }
+.pin:disabled { cursor: not-allowed; }
 .tile:disabled .lbl { opacity: .6; }
 .tile .no { font-size: 11px; color: var(--teal); letter-spacing: .06em; display: flex; gap: 6px; align-items: center; }
 .tile .ttl { font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -152,7 +156,6 @@ button, input { font: inherit; color: inherit; }
 .status { font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
 .status:empty { display: none; }
 .board-area { position: relative; flex: 1; min-height: 0; background: var(--code-bg); border: 2px solid var(--shadow); overflow: hidden; }
-.board-area::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
 /* 失敗したときに盤面の中央に出る大きな表示と、表示する() の吹き出し */
 .fail-banner { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 2; padding: 8px 12px; background: rgba(18,8,24,.92); border-block: 2px solid var(--danger); color: #ff6b85; text-shadow: 2px 2px 0 #5a0a1e; font-size: clamp(16px, 5vw, 26px); line-height: 1.3; text-align: center; animation: bannerIn .35s .25s both; }
 @keyframes bannerIn { from { opacity: 0; transform: translateY(-50%) scaleY(.2); } to { opacity: 1; transform: translateY(-50%) scaleY(1); } }
@@ -259,7 +262,12 @@ canvas#board { position: absolute; left: 50%; top: 50%; transform: translate(-50
 
 /* ---------- チュートリアル（照らす枠と吹き出し） ---------- */
 .coach { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-.spot { position: fixed; border: 3px solid var(--gold); box-shadow: 0 0 0 9999px rgba(7,5,26,.62); transition: all .25s ease; pointer-events: none; }
+/* まわりを暗くする幕。照らす場所だけ clip-path で穴をあける */
+.dim { position: fixed; inset: 0; background: rgba(7,5,26,.62); pointer-events: none; }
+.spot { position: fixed; border: 3px solid var(--gold); transition: all .25s ease; pointer-events: none; }
+/* 呪文書の中で光らせる部分（例：「1 ずつ増やしながら」） */
+#codeView .coach-code { animation: codeBlink .5s steps(1) infinite; }
+@keyframes codeBlink { 0% { background: rgba(255,204,61,.32); } 50% { background: rgba(65,214,190,.32); } }
 .bubble { position: fixed; pointer-events: auto; width: min(340px, calc(100vw - 24px)); background: var(--ink); color: #1a1535; border: 3px solid var(--shadow); box-shadow: 5px 5px 0 var(--shadow); padding: 10px 12px; font-size: 14px; line-height: 1.55; transition: top .25s ease, left .25s ease; }
 .bubble .step { font-size: 11px; color: var(--accent-dk); letter-spacing: .1em; }
 .bubble .skill { display: block; margin: 2px 0 4px; padding: 2px 8px; background: #1a1535; color: var(--gold); font-size: 17px; text-align: center; }
@@ -268,6 +276,18 @@ canvas#board { position: absolute; left: 50%; top: 50%; transform: translate(-50
 .bubble .row2 { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 .bubble .btn { font-size: 13px; padding: 4px 10px; }
 .bubble .wait { font-size: 12px; color: var(--accent-dk); }
+/* 場所がせまいときの小さい吹き出し */
+.bubble.compact { padding: 6px 9px; font-size: 12.5px; line-height: 1.4; }
+.bubble.compact p { margin: 1px 0 4px; }
+.bubble.compact .step { display: none; }
+/* チュートリアルで押してほしい「実行」「次の行」ボタン：暗くせず、点滅させる */
+#runBtn.coach-go { position: relative; z-index: 41; animation: coachGo 1s ease-in-out infinite; }
+/* チュートリアルで注目させる変数（変数の欄） */
+#vars .var.coach-var { position: relative; z-index: 41; animation: varBlink .5s steps(1) infinite; }
+#vars .var.coach-var .n { animation: varBlinkN .5s steps(1) infinite; }
+@keyframes varBlink { 0% { border-color: var(--gold); } 50% { border-color: var(--teal); } }
+@keyframes varBlinkN { 0% { background: var(--gold); color: #241a00; } 50% { background: var(--teal); color: #062a24; } }
+@keyframes coachGo { 50% { box-shadow: 0 0 0 4px var(--gold), 0 0 18px var(--gold); } }
 
 /* ---------- PC・横向きの画面 ---------- */
 @media (min-width: 760px) and (orientation: landscape) {

@@ -15,9 +15,22 @@ const GAME = {
   ,endingAfterReport: 'アルゴの国に平和がもどった。すべての冒険をやりとげた！' // 最後のステージが報告で終わるとき
   ,storyTags: [
     'プロローグ'
+    ,'新しい仲間'
     ,'最終章'
     ,'決戦'
   ] // チュートリアルで「物語の場面」として見せる見出し
+  // 繰り返しの回数を数えてくれる仲間。呪文書の変数 var の値を、盤面で勇者のそばに浮かんで見せる
+  // 1体目（いちばん外側の繰り返し）がアイ、2体目（その内側）がジェイ
+  ,companions: [
+    {
+      name: 'アイ'
+      ,sprite: 'fairy'
+    }
+    ,{
+      name: 'ジェイ'
+      ,sprite: 'fairy2'
+    }
+  ]
   // 魔物の絵：HP がこの値以上なら、この絵（上から順に調べる）。絵は game.js の SPR か、下の sprites
   ,monsters: [
     [7,'king']
@@ -25,10 +38,47 @@ const GAME = {
     ,[1,'slime']
   ]
   // 作品で新しく使うドット絵・色・章の配色（game.js の SPR・PAL・THEMES に追加される）
-  ,sprites: {}
-  ,palettes: {}
+  ,sprites: {
+    fairy: [ // 仲間の妖精アイ
+      '................'
+      ,'.cc..........cc.'
+      ,'cccc..yyyy..cccc'
+      ,'ccccc.yyyyy.cccc'
+      ,'.cccc.ssss.cccc.'
+      ,'..ccc.kssk.ccc..'
+      ,'...cc.ssss.cc...'
+      ,'......pppp......'
+      ,'.....pppppp.....'
+      ,'....pppppppp....'
+      ,'.....pppppp.....'
+      ,'......s..s......'
+      ,'......s..s......'
+      ,'................'
+      ,'................'
+      ,'................'
+    ]
+  }
+  ,palettes: {
+    fairy: {
+      c: '#9ff3e4'
+      ,y: '#ffcc3d'
+      ,s: '#f1c18c'
+      ,k: '#120f26'
+      ,p: '#ff7eb6'
+    }
+    ,fairy2: {
+      c: '#ffd59a'
+      ,y: '#7a4a2a'
+      ,s: '#f1c18c'
+      ,k: '#120f26'
+      ,p: '#5ab0ff'
+    } // ジェイ：羽はオレンジ、服は青
+  }
   ,themes: {}
 };
+
+// ジェイは、アイと同じ形のドット絵を色ちがいで使う
+GAME.sprites.fairy2 = GAME.sprites.fairy;
 
 // =====================================================================
 //  章とステージ（穴埋め）
@@ -219,7 +269,7 @@ const STAGES = [
     ,title: 'ジグザグ道'
     ,concept: '順次'
     ,brief: '左、右と曲がる道。2つの空欄を埋めよう。'
-    ,code: '進む()\n進む()\n{ア}\n進む()\n進む()\n{イ}\n進む()\n進む()'
+    ,code: '進む()\n進む()\n{ア}\n進む()\n{イ}\n進む()\n進む()'
     ,blanks: {
       'ア': {
         opts: M3
@@ -231,7 +281,7 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FFLFFRFF')
+      routeMap(1, 'FFLFRFF')
     ]
     ,goal: {
       reach: true
@@ -289,7 +339,7 @@ const STAGES = [
     ,title: 'ゴブリンの見張り'
     ,concept: '順次'
     ,brief: '曲がった先にゴブリン（HP2）。2回攻撃しないと倒せない。'
-    ,code: '進む()\n進む()\n{ア}\n{イ}\n攻撃する()\n進む()\n進む()'
+    ,code: '進む()\n{ア}\n進む()\n左を向く()\n{イ}\n攻撃する()\n進む()\n進む()'
     ,fixed: [
       'ア'
     ]
@@ -304,7 +354,7 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FFRF2F')
+      routeMap(1, 'FRFLF2F')
     ]
     ,goal: {
       reach: true
@@ -314,8 +364,8 @@ const STAGES = [
       ,text: 'HP2の魔物は2回攻撃すると倒せます。攻撃する() を2行続けて書きます。'
     }
     ,hints: [
-      'ゴブリンは曲がり角の先、下にいます。まず向きを変えます。'
-      ,'右を向いてから、攻撃を2回。'
+      '下へ1マス進んでから左を向くと、目の前にゴブリンがいます。'
+      ,'ゴブリンのHPは2。攻撃する() を2回。'
     ]
     ,point: '同じ命令が何行続くかを数えるのも順次構造の読み取りです。次の章では、これを短く書く「繰り返し」を覚えます。'
   }
@@ -364,6 +414,7 @@ const STAGES = [
     ,title: 'くりかえしの呪文'
     ,concept: '繰り返し'
     ,tut: true
+    ,tutSpeed: 0
     ,brief: '門まで6マス。繰り返しの回数を決めよう。'
     ,code: 'i を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n  進む()'
     ,blanks: {
@@ -398,12 +449,129 @@ const STAGES = [
         ,text: '新しい呪文「くりかえし」を覚えた！ 同じ呪文を何回も唱えられます。'
       }
       ,{
+        skill: '新しい仲間'
+        ,text: '洞窟の入り口で、小さな妖精が現れた！「わたしはアイ。呪文書では i と書くよ。くりかえしの呪文を唱えるとき、いま何回目かを数えてあげる！」'
+      }
+      ,{
         target: '.row[data-line="1"]'
-        ,text: 'この行が繰り返しの合図。i は回数を数える変数で、1, 2, 3, … と1ずつ増えていきます。'
+        ,text: 'この行が繰り返しの合図。アイが数えた回数は、呪文書では変数 i に入るよ。i は 1, 2, 3, … と1ずつ増えていく。'
       }
       ,{
         target: '.row[data-line="2"]'
         ,text: '左の線（|や⎿）で囲まれた行が「中身」です。中身が、決めた回数だけ繰り返されます。共通テストもこの線で範囲を表します。'
+      }
+      // ここから、手動（速さ0）で1行ずつ進めながら、繰り返しの動きを説明する。
+      // 盤面・変数の欄・メッセージ・その行をまとめて照らし、吹き出しはマップの絵に重ならないところに出す
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '勇者から門までは何マスかな？ 数えてみると6マス。だから進む() を6回繰り返せばいい。解答群から 6 を選ぼう。'
+        ,wait: 'pick'
+        ,need: {
+          'ア': 2
+        }
+        ,needText: '6 を選ぼう'
+        ,waitText: '解答群から 6 を選ぶ'
+        ,needMsg: {
+          0: '1 を入れると「1 から 1 まで」で1回だけ。門まで6マスあるよ。6 を選ぼう。'
+          ,1: '5 を入れると「1 から 5 まで」で5回。1マス足りないね。6 を選ぼう。'
+          ,3: '7 を入れると「1 から 7 まで」で7回。門を通り過ぎてしまう。6 を選ぼう。'
+        }
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '空欄に 6 が入った。「実行」を押そう。今回は速さ0（手動）なので、「次の行」を押すたびに1行ずつ止まりながら進むよ。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,text: '繰り返しの行を実行した。アイが回数を数えはじめて、i に 1 が入った（光っているところ）。i は「6 まで」以下なので、これから中身を実行する。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '中身の 進む() を実行して、勇者が1マス進んだ。中身はこの1行だけなので、これで1回目はおしまい。次は繰り返しの行に戻るよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: '繰り返しの行に戻ってきた。「1 ずつ増やしながら」と書いてあるので、i は 1 増えて 2 になった。2 はまだ「6 まで」以下なので、もう一度中身を実行する。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '2回目の 進む()。「中身を実行 → i を 1 増やす → 6 まで以下か調べる」をくり返すんだ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: 'i が 3 になった。ここからは自動で進めよう。i が 6 になったら、もう一度止めるよ。'
+        ,walk: true
+        ,auto: 1
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,until: {
+          line: 1
+          ,name: 'i'
+          ,eq: 6
+        }
+        ,text: 'i が 6 になった。「6 まで」繰り返すので、これが最後（6回目）の繰り返しだ！ 中身の 進む() で、ちょうど門に着くよ。'
+        ,walk: true
+        ,auto: 1
       }
     ]
   }
@@ -411,6 +579,7 @@ const STAGES = [
     ch: 2
     ,title: '長い坑道'
     ,concept: '繰り返しの回数'
+    ,tutSpeed: 0
     ,brief: '門まで8マス。今度は i が 0 から始まる。'
     ,code: 'i を 0 から {ア} まで 1 ずつ増やしながら繰り返す:\n  進む()'
     ,blanks: {
@@ -435,10 +604,135 @@ const STAGES = [
       ,text: 'i が 0 から始まると、0, 1, 2, … と数えます。回数は「まで」の数より1つ多くなります。'
     }
     ,hints: [
-      '8回繰り返したい。0 から数えると最後はいくつ？'
+      '8回繰り返したい。i が 0 のとき1歩目、i が 1 のとき2歩目。じゃあ8歩目のときの i の値は？'
       ,'0, 1, …, 7 で8回です。'
     ]
     ,point: '「0 から 7 まで」は8回。0 から始まると回数が1つずれるのは、試験でよく狙われるポイントです。'
+    ,coach: [
+      // i が 0 から始まる繰り返し。空欄は答えを教えずに予想して選び、実行しながら1行ずつ確かめる。
+      // 合っているかどうかは、最後まで実行した結果（門にちょうど着くか）で初めてわかる
+      {
+        target: '.row[data-line="1"]'
+        ,text: '今度は i が 0 から始まる繰り返し。0 から数えると、繰り返す回数はどうなるかな？'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => c.retry ? '残念！ もう一度挑戦しよう。門までは8マス、i は 0 から数え始める。今度は空欄にいくつを入れる？ 予想して選んでみよう。' : '門までは8マス。進む() を8回繰り返したい。i は 0 から数え始めるよ。空欄にはいくつが入るかな？ 予想して選んでみよう。合っているかは、最後まで実行してのお楽しみ。'
+        ,wait: 'pick'
+        ,waitText: '予想して選ぶ'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => '「' + c.pick + '」を選んだね。何回繰り返すことになるか、1行ずつ確かめよう。「実行」を押そう。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,text: c => '繰り返しが始まった。変数 i が用意されて、i に 0 が入った。0 は「' + c.pick + ' まで」以下なので、中身を実行する。i が 0 のときが1回目だよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '進む() で1マス進んだ。これが1回目。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,cond: c => c.vars.i === 1 && c.running
+        ,text: '「1 ずつ増やしながら」なので、i は 1 増えて 1 になった。i が 1 のときが2回目。i の値と回数が1つずれているね。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,cond: c => c.vars.i === 1 && c.running
+        ,text: '2回目の 進む()。このずれが、0 から数えるときのポイント。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,cond: c => c.running && c.pick === 0
+        ,text: '「0 から 0 まで」なので、i が 0 のときの1回だけで、繰り返しが終わってしまった。門まではまだ7マスある。このあとどうなるかな？'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,cond: c => c.running && c.vars.i < c.pick
+        ,text: c => 'i が ' + c.vars.i + ' になった。ここからは自動で進めよう。i が ' + c.pick + ' になったら止めるよ。'
+        ,walk: true
+        ,auto: 1
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,until: {
+          line: 1
+          ,name: 'i'
+          ,eqPick: true
+          ,orGoal: true
+        }
+        ,text: c => c.atGoal ? 'i が ' + c.vars.i + ' になった。勇者はもう門の上にいるね。でも「' + c.pick + ' まで」なので、i が ' + c.vars.i + ' のときも中身の 進む() を実行する（' + (c.vars.i + 1) + ' 回目）。このまま進むとどうなるかな？' : 'i が ' + c.pick + ' になった。「' + c.pick + ' まで」なので、これが最後の繰り返し。i は 0, 1, 2, …, ' + c.pick + ' と変わってきたから、これで ' + (c.pick + 1) + ' 回目だ。門まで8マス、勇者はちょうど門に着くかな？'
+        ,walk: true
+        ,auto: 1
+      }
+    ]
   }
   ,{
     ch: 2
@@ -479,10 +773,179 @@ const STAGES = [
   }
   ,{
     ch: 2
+    ,title: 'とびとびの坑道'
+    ,concept: '2 ずつ増やす'
+    ,tutSpeed: 0
+    ,brief: 'スライムは 2, 4, 6, 8 番のマス。i を勇者が立つマスの番号（1, 3, 5, 7）にするには、何ずつ増やす？'
+    ,code: 'i を 1 から 7 まで {ア} ずつ増やしながら繰り返す:\n  攻撃する()\n  進む()\n  進む()'
+    ,blanks: {
+      'ア': {
+        opts: [
+          '1'
+          ,'2'
+          ,'3'
+          ,'7'
+        ]
+        ,ans: 1
+      }
+    }
+    // マスの番号（1〜9）を盤面に表示する。スライムは偶数の番号のマス、勇者は奇数の番号のマスに立つ
+    ,variants: [
+      Object.assign(corr('#S1.1.1.1G#'), {
+        labels: [
+          1
+          ,2
+          ,3
+          ,4
+          ,5
+          ,6
+          ,7
+          ,8
+          ,9
+        ].map(n => ({
+          c: n
+          ,text: String(n)
+        }))
+        ,labelVar: 'i'
+      })
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '2 ずつ増やす繰り返し'
+      ,text: '「i を 1 から 7 まで 2 ずつ増やしながら繰り返す:」では、i は 1, 3, 5, 7 と 2 ずつ増えて、4回繰り返します。1回の繰り返しで勇者は2マス進むので、i はいつも勇者の立つマスの番号になります。'
+    }
+    ,hints: [
+      '1回の繰り返しで、勇者は「攻撃して2マス進む」。勇者が立つマスの番号は 1, 3, 5, 7 と、とびとびに変わります。'
+      ,'1, 3, 5, 7 と 2 ずつ増やせば4回。スライム4体をちょうど倒して、9番のマスの門に着きます。'
+    ]
+    ,point: '増やす幅が 1 でない繰り返しは、i の値（1, 3, 5, 7）を書き出して回数を数えるのが確実。i を「場所の番号」として使う考え方は、配列でも大事になります。'
+    ,coach: [
+      // マスの番号と i を見くらべながら、1行ずつ確かめる。合っているかは最後まで実行してわかる
+      {
+        target: '#boardArea'
+        ,bubbleAt: '#boardArea'
+        ,text: '坑道のマスには 1 から 9 までの番号がついている。スライムがいるのは 2, 4, 6, 8 番のマス。勇者は 1 番のマスにいる。'
+      }
+      ,{
+        target: '#codePanel'
+        ,text: '中身は「攻撃する → 進む → 進む」。1回の繰り返しで、目の前のスライムを倒して2マス進む。だから勇者は 1, 3, 5, 7 番のマスと、とびとびに進むよ。'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => c.retry ? '残念！ もう一度挑戦しよう。i が、勇者の立つマスの番号（1, 3, 5, 7）と同じになるには、i を何ずつ増やせばいい？ 予想して選ぼう。' : 'i が、勇者の立つマスの番号（1, 3, 5, 7）と同じになるようにしたい。i を何ずつ増やせばいいかな？ 予想して選ぼう。'
+        ,wait: 'pick'
+        ,waitText: '予想して選ぶ'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: c => '「' + c.pick + '」を選んだね。i と勇者のマスがそろうか、1行ずつ確かめよう。「実行」を押そう。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,withBoard: true
+        ,text: 'i に 1 が入った。勇者が立っているのも 1 番のマス（金色の枠）。i と勇者のマスが同じだね。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '目の前（2 番のマス）のスライムを攻撃！'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="3"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '進む() で 2 番のマスへ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="4"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: 'もう一度 進む() で 3 番のマスへ。これで1回目の中身はおしまい。次は繰り返しの行に戻るよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,withBoard: true
+        ,hiCode: {
+          line: 1
+          ,text: c => 'ア' + c.pick + ' ずつ増やしながら'
+        }
+        ,cond: c => c.running && c.vars.i !== 1
+        ,text: c => '「' + c.pick + ' ずつ増やしながら」なので、i は ' + c.pick + ' 増えて ' + c.vars.i + ' になった。' + (c.vars.i === 3 ? '勇者も 3 番のマス。i と勇者のマスがぴったり合っているね！' : 'でも勇者は 3 番のマスにいる。i と勇者のマスがずれてしまった…')
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiCode: {
+          line: 1
+          ,text: c => 'ア' + c.pick + ' ずつ増やしながら'
+        }
+        ,cond: c => c.running && c.vars.i === 1
+        ,text: c => '「' + c.pick + ' ずつ」だと、i は 1 の次が ' + (1 + c.pick) + ' になって「7 まで」を超えるので、1回だけで繰り返しが終わってしまった。スライムはまだ残っている…'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,cond: c => c.running
+        ,text: 'ここからは自動で進めよう。最後まで実行すると、どうなるかな？'
+        ,walk: true
+        ,auto: 1
+      }
+    ]
+  }
+  ,{
+    ch: 2
     ,title: '洞窟の階段'
     ,concept: '繰り返しの中身'
-    ,brief: '階段状の坑道。4行で「1段」のぼる。'
-    ,code: 'i を 1 から 4 まで 1 ずつ増やしながら繰り返す:\n  進む()\n  {ア}\n  進む()\n  {イ}'
+    ,brief: '階段状の坑道。5行で「1段」のぼる。'
+    ,code: 'i を 1 から 3 まで 1 ずつ増やしながら繰り返す:\n  進む()\n  進む()\n  {ア}\n  進む()\n  {イ}'
     ,fixed: [
       'イ'
     ]
@@ -497,7 +960,7 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FLFR'.repeat(4))
+      routeMap(1, 'FFLFR'.repeat(3))
     ]
     ,goal: {
       reach: true
@@ -507,7 +970,7 @@ const STAGES = [
       ,text: '⎿ のついた行が、繰り返しの範囲の最後です。'
     }
     ,hints: [
-      '1段は「右へ1マス→上へ1マス」。'
+      '1段は「右へ2マス→上へ1マス」。'
       ,'右向き→上向きは「左を向く」、上向き→右向きに戻すのは「右を向く」。'
     ]
     ,point: '共通テストでは範囲を「|」と「⎿」で表します。⎿ のある行で範囲が終わることを必ず確かめよう。'
@@ -761,8 +1224,8 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FF1FRFFLFF2FLFFRF')
-      ,routeMap(2, 'FFLF1FFRFFRF2FFLF')
+      routeMap(1, 'F1FRFLF2FLFRF')
+      ,routeMap(1, 'FLF1RFF2FRFLF')
     ]
     ,goal: {
       reach: true
@@ -1547,8 +2010,8 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FFFRFF1FLFFFLFF2FFRFFFRFF1FLFFLFFF')
-      ,routeMap(2, 'FFLF2FFFRFFRFF1FLFFFFLFF1FRFFRF')
+      routeMap(1, 'FFRFLFF1FLFRFF2F')
+      ,routeMap(1, 'FLFRFF2FRFLFF1F')
     ]
     ,goal: {
       reach: true
@@ -1571,52 +2034,214 @@ const STAGES = [
   }
   ,{
     ch: 7
-    ,title: 'うずまきの回廊'
+    ,title: '番兵の列'
     ,concept: '二重ループ'
     ,tut: true
-    ,brief: 'うずまき状の回廊。まっすぐ進む長さが 1, 2, 3, … と増えていく。'
-    ,code: 'k を 1 から 5 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n    進む()\n  {イ}'
-    ,fixed: [
-      'イ'
-    ]
+    ,brief: 'HP2 の番兵が1マスおきに3体。外側で3体を順に、内側で1体ずつ何回攻撃する？'
+    ,code: 'i を 1 から 3 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n    攻撃する()\n  進む()\n  進む()'
     ,blanks: {
       'ア': {
         opts: [
-          '5'
-          ,'k'
-          ,'j'
-          ,'k + 1'
+          '1'
+          ,'2'
+          ,'3'
+          ,'i'
         ]
-        ,ans: 1
-      }
-      ,'イ': {
-        opts: M4
         ,ans: 1
       }
     }
     ,variants: [
-      routeMap(0, 'FRFFRFFFRFFFFRFFFFF')
+      corr('#S2.2.2G#')
     ]
     ,goal: {
       reach: true
     }
     ,learn: {
       title: '繰り返しの中の繰り返し'
-      ,text: '内側の繰り返しの「まで」に外側の変数 k を使うと、外側が1回進むたびに内側の回数を変えられます。'
+      ,text: '繰り返しの中に、さらに繰り返しを入れられます（二重ループ）。内側の繰り返しは、外側が1回まわるたびに最初からやり直します。'
     }
     ,hints: [
-      'k は 1, 2, 3, 4, 5 と変わります。まっすぐ進むマス数と同じです。'
-      ,'内側は k 回進む。曲がるのはいつも右。'
+      '番兵のHPは2。1体を倒すのに、何回攻撃すればいい？'
+      ,'内側で2回攻撃して1体を倒し、外側で2マス進む。これを3体ぶん繰り返します。'
     ]
-    ,point: '二重ループでは「内側が全部で何回実行されるか」がよく問われます。ここでは 1+2+3+4+5 = 15 回進みます。'
+    ,point: '内側の 攻撃する() は 3×2 = 6 回、外側の 進む() は 3×2 = 6 回実行されます。二重ループでは、それぞれの行が何回実行されるかを数えられるようにしよう。'
+    ,tutSpeed: 0
     ,coach: [
+      // 二重ループを、手動（速さ0）で1行ずつ進めながら説明する。i はアイ、j は新しい仲間のジェイが数える
       {
         skill: '二重ループ'
         ,text: '新しい技「二重ループ」を覚えた！ 繰り返しの中に、さらに繰り返しを入れられます。'
       }
       ,{
-        target: '.row[data-line="2"]'
-        ,text: '内側の繰り返しは、外側が1回まわるたびに最初からやり直します。「まで」に外側の k を使うと、回数がだんだん増えます。'
+        skill: '新しい仲間'
+        ,text: 'アイの友だちの妖精が現れた！「ぼくはジェイ。呪文書では j と書くよ。内側の繰り返しの回数は、ぼくが数えるね！」'
+      }
+      ,{
+        target: [
+          '.row[data-line="1"]'
+          ,'.row[data-line="5"]'
+        ]
+        ,text: '1行目からが外側の繰り返し（i）。中身は2〜5行目で、3体の番兵を順に相手にする。'
+      }
+      ,{
+        target: [
+          '.row[data-line="2"]'
+          ,'.row[data-line="3"]'
+        ]
+        ,text: '2行目からが内側の繰り返し（j）。中身は3行目の 攻撃する() だけ。1体の番兵を何回攻撃するかを決める。'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+          ,'#choicePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '番兵のHPは2。1体を倒すには2回攻撃すればいい。解答群から 2 を選ぼう。'
+        ,wait: 'pick'
+        ,need: {
+          'ア': 1
+        }
+        ,needText: '2 を選ぼう'
+        ,waitText: '解答群から 2 を選ぶ'
+        ,needMsg: {
+          0: '1 を入れると、内側は1回だけ。番兵のHPは2なので、1回では倒せない。2 を選ぼう。'
+          ,2: '3 を入れると3回攻撃する。2回目で倒れるので、3回目は空振りになってしまう。2 を選ぼう。'
+          ,3: 'i を入れると、1体目は1回、3体目は3回の攻撃になる。番兵はどれもHP2だよ。2 を選ぼう。'
+        }
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'#codePanel'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '空欄に 2 が入った。「実行」を押そう。1行ずつ止まりながら、i と j がどう変わるか見ていこう。'
+        ,wait: 'run'
+        ,waitText: '「実行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,text: '外側の繰り返しが始まった。アイが i に 1 を入れた。i は「何体目の番兵か」を数えているよ（1体目）。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'j'
+        ,text: '内側の繰り返しが始まった。ジェイが j に 1 を入れた。j は「何回目の攻撃か」を数えているよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="3"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '攻撃！ 1回目。番兵のHPが1減った。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'j'
+        ,hiCode: {
+          line: 2
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: '内側の繰り返しの行に戻った。j が 1 増えて 2 になった。でも i は 1 のまま。外側はまだ1回目の途中だよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="3"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '2回目の攻撃で、1体目の番兵を倒した！'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '「2 まで」なので、内側の繰り返しはこれでおしまい。数えおわったジェイは、次の行でいったん姿を消すよ。続きは、外側の中身の残り（4〜5行目の 進む()）だよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="4"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: '進む() で1マス進んだ。ジェイがいなくなったね。内側の繰り返しが終わったから、いったんお休みだよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="5"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: 'もう一度 進む()。これで外側の1回目がおしまい。外側の繰り返しの行に戻るよ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'i'
+        ,hiCode: {
+          line: 1
+          ,text: '1 ずつ増やしながら'
+        }
+        ,text: '外側の行に戻ってきた。i が 1 増えて 2 になった（2体目の番兵）。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="2"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,hiVar: 'j'
+        ,text: '内側の繰り返しが、また始まった！ ジェイも戻ってきて、j = 1 から数え直す。外側が1回進むたびに、内側は最初からやり直すんだ。'
+        ,wait: 'step'
+        ,waitText: '「次の行」を押す'
+      }
+      ,{
+        target: [
+          '#boardArea'
+          ,'.row[data-line="1"]'
+        ]
+        ,bubbleAt: '#boardArea'
+        ,text: 'ここからは自動で進めよう。攻撃は 3×2 = 6 回、進む() も 3×2 = 6 回実行されるよ。'
+        ,walk: true
+        ,auto: 1
       }
     ]
   }
@@ -1666,6 +2291,52 @@ const STAGES = [
     ,point: '内側の中身は 3×3 = 9 回、外側の中身は3回実行されます。範囲の線を見分けよう。二重ループの読み取りは、共通テストでも差がつくところです。'
   }
   // ───────── 第3章 分かれ道の森（条件分岐） ─────────
+  ,{
+    ch: 7
+    ,title: 'うずまきの回廊'
+    ,concept: '二重ループ'
+    ,brief: 'うずまき状の回廊。まっすぐ進む長さが 1, 2, 3, … と増えていく。'
+    ,code: 'k を 1 から 5 まで 1 ずつ増やしながら繰り返す:\n  j を 1 から {ア} まで 1 ずつ増やしながら繰り返す:\n    進む()\n  {イ}'
+    ,fixed: [
+      'イ'
+    ]
+    ,blanks: {
+      'ア': {
+        opts: [
+          '5'
+          ,'k'
+          ,'j'
+          ,'k + 1'
+        ]
+        ,ans: 1
+      }
+      ,'イ': {
+        opts: M4
+        ,ans: 1
+      }
+    }
+    ,variants: [
+      routeMap(0, 'FRFFRFFFRFFFFRFFFFF')
+    ]
+    ,goal: {
+      reach: true
+    }
+    ,learn: {
+      title: '繰り返しの中の繰り返し'
+      ,text: '内側の繰り返しの回数は、決まった数だけでなく、変数を使って書くこともできます。外側が1回まわるたびに内側の回数が変わる、という書き方もできます。'
+    }
+    ,hints: [
+      'k は 1, 2, 3, 4, 5 と変わります。まっすぐ進むマス数と同じです。'
+      ,'内側は k 回進む。曲がるのはいつも右。'
+    ]
+    ,point: '二重ループでは「内側が全部で何回実行されるか」がよく問われます。ここでは 1+2+3+4+5 = 15 回進みます。'
+    ,coach: [
+      {
+        target: '.row[data-line="2"]'
+        ,text: 'うずまきの回廊は、まっすぐ進む長さが 1, 2, 3, … と1マスずつ長くなっていく。内側の繰り返しの回数を、どう書けばいいかな？ 外側の k が 1, 2, 3, … と変わることがヒントだよ。'
+      }
+    ]
+  }
   ,{
     ch: 7
     ,title: '近衛兵の隊列'
@@ -1754,22 +2425,22 @@ const STAGES = [
     ,variants: [
       hosuuVariant([
         3
-        ,2
+        ,1
         ,4
         ,1
       ])
       ,hosuuVariant([
         2
+        ,1
         ,3
         ,1
         ,2
-        ,3
       ])
       ,hosuuVariant([
-        5
+        4
         ,1
         ,2
-        ,4
+        ,2
       ])
     ]
     ,goal: {
@@ -1812,8 +2483,8 @@ const STAGES = [
       }
     }
     ,variants: [
-      routeMap(1, 'FF1FRFF2FLFFF3FRFF7F')
-      ,routeMap(2, 'F2FFLFF1FFRF3FFLFF9F')
+      routeMap(1, 'FF1FRF2LFF3FLF7RFF')
+      ,routeMap(1, 'F2FLF1RFF3FRF9LF')
     ]
     ,goal: {
       reach: true
@@ -1843,5 +2514,9 @@ const STAGES = [
     ]
   }
 ];
+// 外した問題の保管場所（遊ぶステージには入れない）。2作目などで使うときは STAGES に移す。
+const STAGE_STOCK = [
+];
+
 // ステージの後処理（engine.js の prepareStages）
 prepareStages(STAGES);

@@ -551,6 +551,9 @@ const Lang = (() => {
   function* exec(prog, ctx) {
     let V = ctx.vars; const F = ctx.fns, U = prog.funcs || {};
     ctx.scope = V; ctx.depth = 0;
+    // いま実行中の繰り返し（外側から順）。画面で仲間の妖精が回数を見せるのに使う。
+    //   回数の繰り返し：{ v: 変数名, scope: 変数の箱 }　条件の繰り返し：{ count: 何回目か }
+    ctx.loops = [];
     // ジェネレータを最後まで一気に進めて、戻り値だけを受け取る（式の途中で関数を呼んだとき用）
     const drain = g => { let r; while (!(r = g.next()).done); return r.value; };
     // 関数の呼び出し：引数だけが入った新しい変数の箱で中身を実行する。
@@ -751,41 +754,59 @@ const Lang = (() => {
           const from = num(ev(s.from, L), L), to = num(ev(s.to, L), L), step = num(ev(s.step, L), L);
           if (step <= 0) throw new SpellError('「〜ずつ」の値は正の数にしましょう（減らすときは「減らしながら」を使います）', L);
           V[s.v] = from;
-          while (s.inc ? V[s.v] <= to : V[s.v] >= to) {
-            tick(L); yield {
-              line: L
-            };
-            yield* block(s.body);
-            V[s.v] = num(V[s.v], L) + (s.inc ? step : -step);
-          }
-          tick(L);
-          yield {
-            line: L
-            ,loopEnd: {
-              from: L
-              ,to: s.endLine
-              ,msg: s.v + ' が ' + fmt(V[s.v]) + ' になり、「' + fmt(to) + ' まで」を' + (s.inc ? '超えた' : '下回った') + 'ので、繰り返しを終了した！'
+          let last;
+          const lp = {
+            v: s.v
+            ,scope: V
+          }; ctx.loops.push(lp);
+          try {
+            while (s.inc ? V[s.v] <= to : V[s.v] >= to) {
+              last = V[s.v];
+              tick(L); yield {
+                line: L
+              };
+              yield* block(s.body);
+              V[s.v] = num(V[s.v], L) + (s.inc ? step : -step);
             }
-          };
-          return;
-        }
-        case 'while':
-          // 〜 の間繰り返す：先に条件を調べ、成り立つあいだ中身を実行する
-          while (true) {
-            const c = truth(ev(s.cond, L), L);
+            // 繰り返しが終わったら、変数は最後に中身を実行したときの値にもどす（「6 まで」なら 6。7 にしない）
+            if (last !== undefined) V[s.v] = last;
             tick(L);
-            if (!c) { yield {
+            yield {
               line: L
               ,loopEnd: {
                 from: L
                 ,to: s.endLine
-                ,msg: '「' + s.condSrc + '」が成り立たなくなったので、繰り返しを終了した！'
+                ,msg: '「' + s.v + ' を ' + fmt(from) + ' から ' + fmt(to) + ' まで」の繰り返しが、すべて終わった！'
               }
-            }; return; }
-            yield {
-              line: L
             };
-            yield* block(s.body);
+          } finally { ctx.loops.splice(ctx.loops.indexOf(lp), 1); }
+          return;
+        }
+        case 'while':
+          // 〜 の間繰り返す：先に条件を調べ、成り立つあいだ中身を実行する
+          {
+            const lp = {
+              count: 0
+            }; ctx.loops.push(lp);
+            try {
+              while (true) {
+                const c = truth(ev(s.cond, L), L);
+                tick(L);
+                if (!c) { yield {
+                  line: L
+                  ,loopEnd: {
+                    from: L
+                    ,to: s.endLine
+                    ,msg: '「' + s.condSrc + '」が成り立たなくなったので、繰り返しを終了した！'
+                  }
+                }; return; }
+                lp.count++;
+                yield {
+                  line: L
+                };
+                yield* block(s.body);
+              }
+            } finally { ctx.loops.splice(ctx.loops.indexOf(lp), 1); }
           }
       }
     }
@@ -883,7 +904,6 @@ function towerVariant(arr) {
     map: [
       sky
       ,sky
-      ,sky
       ,'#S' + '.'.repeat(n - 1) + '#'
       ,'#'.repeat(n + 2)
     ]
@@ -893,7 +913,7 @@ function towerVariant(arr) {
     }
     ,towers: arr
     ,target: {
-      r: 3
+      r: 2
       ,c: 1 + best
     }
     ,answer: String(arr[best])
@@ -1151,7 +1171,8 @@ function makeRunner(st, vi, src) {
       if (r.done) return {
         done: true
       };
-      const key = r.value.line + '|' + JSON.stringify(ctx.vars) + '|' + (ctx.depth ? JSON.stringify(ctx.scope) + ctx.depth : '') + '|' + w.r + ',' + w.c + ',' + w.d + '|' + w.sig() + '|' + w.output.length;
+      // 繰り返し終了の知らせ（loopEnd）は、同じ行の「繰り返しの始め」とは別の状態として数える
+      const key = (r.value.loopEnd ? 'E' : '') + r.value.line + '|' + JSON.stringify(ctx.vars) + '|' + (ctx.depth ? JSON.stringify(ctx.scope) + ctx.depth : '') + '|' + w.r + ',' + w.c + ',' + w.d + '|' + w.sig() + '|' + w.output.length;
       if (seen.has(key)) throw new Lang.SpellError('同じ動きが終わらずに繰り返されている（無限ループ）。条件を見直そう', r.value.line);
       seen.add(key);
       const ev = w.ev; w.ev = null;
